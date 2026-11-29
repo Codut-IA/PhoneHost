@@ -1,0 +1,27 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PhoneHost · Central do laboratório</title><link rel="stylesheet" href="style.css"></head><body>
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="terminal" viewBox="0 0 24 24"><path d="m4 6 6 6-6 6m9-1h7"/></symbol>
+<symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+<symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q7 2 2 5v14q5-3 10 0 5-3 10 0V5q-5-3-10 1v13"/></symbol>
+<symbol id="plug" viewBox="0 0 24 24"><path d="m8 5 3 3m2-8 4 4M6 9l9-7m-8 6 7 7-3 3a5 5 0 0 1-7-7l3-3Zm-5 14 4-5"/></symbol>
+<symbol id="phone" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 18h4"/></symbol>
+<symbol id="code" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5m-4-14-3 18"/></symbol>
+<symbol id="person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></symbol>
+</defs></svg>
+<header><div class="bar"><a class="brand" href="#inicio"><i><svg><use href="#terminal"/></svg></i>PhoneHost</a><nav><a href="#inicio">Visão geral</a><a href="#guias">Guias</a><a href="#conexao">Conexão</a><a href="cliente.html">Área do cliente</a></nav><span class="version">v2.0</span></div></header><main>
+<section id="inicio"><div class="hero"><div class="intro"><span class="eyebrow"><b></b> PHONEHOST LAB</span><h1>Central do<br><em>laboratório.</em></h1><p>Seu espaço para configurar o Termux, preparar scripts Python e acessar o painel do PhoneHost.</p><button class="primary" id="openPanel"><svg><use href="#terminal"/></svg>Acessar painel</button></div><div class="art" aria-hidden="true"><div class="orbit"></div><div class="device"><div class="screen"><div class="notch"></div><div class="devicehead">PH / OS <span>▰</span></div><div class="glyph">›_</div><div class="screenlabel">phonehost<span>.py</span></div><div class="lines"><b></b><b></b><b></b><b></b></div></div></div><span class="arttag">FIG. PH–02 / MOBILE HOST</span></div></div>
+<h2>Acesso rápido</h2><div class="cards"><button data-go="conexao"><i><svg><use href="#plug"/></svg></i><strong>Conectar servidor</strong><small>Defina o endereço do painel.</small></button><button data-guide="0"><i><svg><use href="#phone"/></svg></i><strong>Preparar o Termux</strong><small>Inicie o serviço no celular.</small></button><button data-guide="1"><i><svg><use href="#person"/></svg></i><strong>Ativar um cliente</strong><small>Libere o acesso por sete dias.</small></button></div>
+<div class="spec"><div><span class="eyebrow">AMBIENTE</span><h2>Perfil do laboratório</h2></div><div><small>Dispositivo</small><strong>Realme C21-Y</strong></div><div><small>Ambiente</small><strong>Android / Termux</strong></div><div><small>Linguagem</small><strong>Python</strong></div></div></section>
+<section id="guias" hidden><span class="eyebrow">DOCUMENTAÇÃO</span><h1>Guias do laboratório</h1><details><summary>Preparar o Termux</summary><p>Com o arquivo phonehost-v2.zip em Downloads, execute no Termux.</p><pre>pkg update
+pkg install python unzip tmux nano -y
+termux-setup-storage
+cd ~
+unzip ~/storage/downloads/phonehost-v2.zip
+cd ~/phonehost-v2
+bash setup.sh</pre><p>Após a instalação, inicie o painel e abra o endereço local no mesmo celular.</p><pre>cd ~/phonehost-v2
+source .venv/bin/activate
+bash run.sh</pre><a href="http://127.0.0.1:8787" target="_blank" rel="noopener noreferrer">Abrir painel local</a></details>
+<details><summary>Criar e ativar um cliente</summary><p>Entre no painel como admin, crie um cliente com login, senha de pelo menos 12 caracteres e plano Básico. A conta começa inativa.</p><p>Para liberar o acesso, selecione <b>Renovar 7 dias</b>. Registre uma referência única após confirmar o pagamento externamente. Em um teste de laboratório, use uma referência de teste. O cliente já pode entrar e criar um bot.</p></details>
+<details><summary>Salvar e testar um script Python</summary><p>No painel do cliente com plano ativo, escolha <b>Novo bot</b>, dê um nome ao script e salve o código.</p><pre>print("Olá, PhoneHost!")</pre><p>Os testes dependem do executor Linux separado. O Termux armazena o código. O executor de laboratório roda testes curtos, sem rede.</p></details></section>
+<section id="conexao" hidden><span class="eyebrow">CONFIGURAÇÃO</span><h1>Conexão do painel</h1><form><label for="address">Endereço do seu PhoneHost</label><p>Informe a URL HTTPS do seu servidor ou use o endereço local no celular que roda o Termux. A preferência fica salva neste navegador.</p><input id="address" type="url" placeholder="https://painel.seudominio.com.br" required><div class="actions"><button class="primary">Salvar endereço</button><button type="button" id="local">Usar endereço local</button></div><p role="status" id="msg"></p><a id="visit" target="_blank" rel="noopener noreferrer" hidden>Abrir painel configurado</a></form></section></main><footer>PhoneHost <span>/</span> Laboratório Python</footer><script src="app.js"></script></body></html>
+
