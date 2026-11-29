@@ -1,0 +1,13 @@
+{
+  "name": "phonehost",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-11-01",
+  "keep_vars": true,
+  "assets": {
+    "directory": "./central",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/api/*"
+    ]
+  }
+}
