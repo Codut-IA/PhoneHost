@@ -15,7 +15,25 @@ async function api(action,data={}){
 function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
 function btn(label,action){const b=node('button',label);b.onclick=safe(action);return b;}
 function change(){const page=['arquivos','pedidos'].includes(location.hash.slice(1))?location.hash.slice(1):'inicio';['inicio','arquivos','pedidos'].forEach(k=>el(k).hidden=k!==page);document.querySelectorAll('nav a').forEach(a=>{if(a.hash==='#'+page)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});}
-function need(fn){if(!backend){show('gateway');return;}if(!user){afterLogin=fn;setAuth(false);show('auth');return;}return fn();}
+let connecting;
+function connect() {
+ if (!connecting) {
+   connecting = api('state').then(data => { user=data; backend=true; })
+     .catch(e => { if(e.status!==401) throw e; user=null; backend=true; })
+     .finally(() => { connecting=null; });
+ }
+ return connecting;
+}
+async function need(fn) {
+ if (!backend) {
+   if (location.protocol==='file:') { show('gateway'); return; }
+   try { await connect(); }
+   catch(e) { message('Falha ao conectar ao servidor. '+e.message+' Tente novamente em Entrar.'); return; }
+   message(''); render();
+ }
+ if (!user) { afterLogin=fn; setAuth(false); show('auth'); return; }
+ return fn();
+}
 function setAuth(value){registering=value;el('authTitle').textContent=value?'Criar conta':'Entrar na conta';el('authGo').textContent=value?'Criar conta':'Entrar';el('password').minLength=value?12:1;el('password').autocomplete=value?'new-password':'current-password';el('toggle').textContent=value?'Já tenho uma conta':'Criar uma conta';el('auth').querySelector('.error').textContent='';}
 async function sync(){user=await api('state');render();}
 function openEditor(id,name,body,revision){editing={id,revision};el('filename').value=name;el('code').value=body;show('editor');}
@@ -49,7 +67,12 @@ el('upload').onclick=()=>need(()=>el('pick').click());
 el('pick').onchange=safe(async()=>{const f=el('pick').files[0];el('pick').value='';if(!f)return;if(f.size>131072||!f.name.toLowerCase().endsWith('.py'))throw Error('Escolha um .py de até 128 KiB.');openEditor(null,f.name,new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer()),null);});
 el('editorForm').onsubmit=safe(async e=>{e.preventDefault();await api('save',{...editing,name:el('filename').value.trim(),body:el('code').value});el('editor').close();await sync();message('Arquivo salvo.');});
 window.addEventListener('hashchange',change);
-(async()=>{change();render();try{user=await api('state');backend=true;}catch(e){if(e.status===401)backend=true;else if(e.status)message(e.message);}render();})();
+(async()=>{
+ change(); render();
+ if(location.protocol==='file:') return;
+ try { await connect(); } catch(e) { message('Falha ao conectar ao servidor. '+e.message); }
+ render();
+})();
 
 
 setInterval(()=>{if(user && !document.hidden && location.hash==='#pedidos' && user.orders.some(o=>o.mp&&!o.paid))sync().catch(()=>{});},15000);
