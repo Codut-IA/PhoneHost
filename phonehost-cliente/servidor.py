@@ -1,4 +1,5 @@
 """Área do cliente PhoneHost. Python 3.10+ sem dependências externas."""
+import mercadopago_ph as mp
 import argparse
 import hashlib
 import hmac
@@ -41,6 +42,7 @@ def setup():
         CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, uid INTEGER REFERENCES users, until INTEGER);
         CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY, uid INTEGER REFERENCES users,
             created INTEGER, paid INTEGER, reference TEXT UNIQUE);
+        CREATE TABLE IF NOT EXISTS mp_orders(id TEXT PRIMARY KEY REFERENCES orders(id), checkout TEXT);
         CREATE UNIQUE INDEX IF NOT EXISTS pending ON orders(uid) WHERE paid IS NULL;
         CREATE TABLE IF NOT EXISTS files(id INTEGER PRIMARY KEY, uid INTEGER REFERENCES users,
             name TEXT, body BLOB, revision INTEGER, updated INTEGER, UNIQUE(uid,name));
@@ -65,7 +67,8 @@ def state(c, user):
     rows = lambda sql: [dict(r) for r in c.execute(sql, (uid,))]
     return dict(login=user["login"], expires=user["expires"], quota=QUOTA,
         files=rows("SELECT id,name,length(body) AS bytes,revision,updated FROM files WHERE uid=? ORDER BY name"),
-        orders=rows("SELECT id,created,paid FROM orders WHERE uid=? ORDER BY created DESC,rowid DESC"),
+        orders=rows("SELECT o.id,o.created,o.paid,m.checkout,m.id AS mp FROM orders o LEFT JOIN mp_orders m ON m.id=o.id WHERE o.uid=? ORDER BY o.created DESC,o.rowid DESC"),
+        automatic=mp.ready(),
         pix=PIX if OWNER else "", recipient=OWNER)
 
 def api(c, path, data, env, headers):
@@ -108,9 +111,23 @@ def api(c, path, data, env, headers):
         c.execute("DELETE FROM sessions WHERE token=?",(key,))
         headers.append(("Set-Cookie","ph_client=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"))
     elif path == "buy":
-        if not PIX or not OWNER: reject(409,"O responsável ainda precisa configurar o Pix.")
-        c.execute("INSERT OR IGNORE INTO orders(id,uid,created) VALUES(?,?,?)",(secrets.token_hex(8),uid,now))
+        existing=c.execute("SELECT o.id,m.id AS mp,m.checkout FROM orders o LEFT JOIN mp_orders m ON m.id=o.id WHERE o.uid=? AND o.paid IS NULL",(uid,)).fetchone()
+        if existing and not existing["mp"]: return {}
+        if existing and existing["checkout"]: return {"checkout":existing["checkout"]}
+        if not mp.ready() and (existing or mp.TOKEN or not (PIX and OWNER)):
+            reject(503,"O responsável precisa concluir a configuração de pagamentos.")
+        oid=existing["id"] if existing else secrets.token_hex(8)
+        if not existing:
+            c.execute("INSERT INTO orders(id,uid,created) VALUES(?,?,?)",(oid,uid,now))
+            if mp.ready(): c.execute("INSERT INTO mp_orders(id) VALUES(?)",(oid,))
+        if mp.ready():
+            c.commit()
+            link=mp.checkout(oid)
+            c.execute("UPDATE mp_orders SET checkout=coalesce(checkout,?) WHERE id=?",(link,oid))
+            return {"checkout":c.execute("SELECT checkout FROM mp_orders WHERE id=?",(oid,)).fetchone()[0]}
     elif path == "cancel":
+        if c.execute("SELECT 1 FROM mp_orders WHERE id=?",(data.get("id"),)).fetchone():
+            reject(409,"Um pedido com checkout pode ser retomado em Meus pedidos.")
         c.execute("DELETE FROM orders WHERE uid=? AND id=? AND paid IS NULL",(uid,data.get("id")))
     elif path in ("read","delete","save"):
         fid = data.get("id")
@@ -145,7 +162,14 @@ def application(env, respond):
         allowed = {f"localhost:{PORT}",f"127.0.0.1:{PORT}"}
         if PUBLIC: allowed.add(urlsplit(PUBLIC).netloc)
         if env.get("HTTP_HOST") not in allowed: reject(403,"Endereço não autorizado.")
-        if path.startswith("/api/"):
+        if path=="/api/mp-webhook":
+            if env["REQUEST_METHOD"]!="POST": reject(405,"Use POST.")
+            if not mp.ready(): reject(503,"Pagamento indisponível.")
+            pid=mp.signed_id(env)
+            if not pid: reject(401,"Assinatura inválida.")
+            with closing(db()) as c,c: mp.reconcile(c,pid,WEEK)
+            raw=b'{}'
+        elif path.startswith("/api/"):
             if env["REQUEST_METHOD"]!="POST" or env.get("CONTENT_TYPE","").split(";")[0]!="application/json" or env.get("HTTP_X_PHONEHOST")!="client":
                 reject(403,"Requisição inválida.")
             origin = env.get("HTTP_ORIGIN")

@@ -56,3 +56,7 @@ python servidor.py iniciar
 
 Use o endereço HTTPS para entrar quando essa variável estiver definida. A página estática no Sites direciona o usuário ao endereço do serviço. A autenticação, os pedidos e os arquivos são atendidos por esse serviço no Termux. Teste o acesso no aparelho antes de aceitar clientes. O pacote não inclui domínio, túnel, redefinição de senha por e-mail nem execução contínua de bots.
 
+
+## Pagamento automático
+
+[Configuração do Mercado Pago e integração com Cloudflare Pages](PAGAMENTOS.md).
