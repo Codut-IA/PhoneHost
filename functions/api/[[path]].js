@@ -24,6 +24,9 @@ export async function onRequest({request, env}) {
     const resp = await fetch(upstream.origin+url.pathname+url.search,{
       method:'POST',headers,body:request.body,redirect:'manual'
     });
+    if (url.pathname === '/api/state' && resp.status === 404) {
+      return fail(502,'O destino configurado em PHONEHOST_UPSTREAM respondeu 404 em /api/state. Confira a URL do túnel e se ele aponta para a porta do servidor de clientes (8788 por padrão).');
+    }
     if (!resp.headers.get('content-type')?.includes('application/json')) return fail(503,'Servidor do Termux indisponível.');
     const out = new Headers({'Content-Type':'application/json','Cache-Control':'no-store'});
     const cookie=resp.headers.get('set-cookie');
