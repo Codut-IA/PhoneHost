@@ -180,8 +180,12 @@ def application(env, respond):
             data = json.loads(env["wsgi.input"].read(length))
             if not isinstance(data,dict): reject(400,"Dados inválidos.")
             with closing(db()) as c, c:
-                c.execute("BEGIN IMMEDIATE")
-                result = api(c,path[5:],data,env,headers)
+                action = path[5:]
+                if action in ("state", "read"):
+                    c.execute("BEGIN DEFERRED")
+                else:
+                    c.execute("BEGIN IMMEDIATE")
+                result = api(c,action,data,env,headers)
             raw=json.dumps(result).encode()
         elif env["REQUEST_METHOD"]=="GET" and path in ("/","/cliente.html","/cliente.css","/cliente.js"):
             name = path.strip("/") or "cliente.html"
