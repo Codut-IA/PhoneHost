@@ -44,6 +44,7 @@ def setup():
             created INTEGER, paid INTEGER, reference TEXT UNIQUE);
         CREATE TABLE IF NOT EXISTS mp_orders(id TEXT PRIMARY KEY REFERENCES orders(id), checkout TEXT);
         CREATE UNIQUE INDEX IF NOT EXISTS pending ON orders(uid) WHERE paid IS NULL;
+        CREATE INDEX IF NOT EXISTS orders_uid_created ON orders(uid,created);
         CREATE TABLE IF NOT EXISTS files(id INTEGER PRIMARY KEY, uid INTEGER REFERENCES users,
             name TEXT, body BLOB, revision INTEGER, updated INTEGER, UNIQUE(uid,name));
         CREATE TABLE IF NOT EXISTS attempts(key TEXT PRIMARY KEY, since INTEGER, count INTEGER);
