@@ -37,10 +37,24 @@ async function need(fn) {
 function setAuth(value){registering=value;el('authTitle').textContent=value?'Criar conta':'Entrar na conta';el('authGo').textContent=value?'Criar conta':'Entrar';el('password').minLength=value?12:1;el('password').autocomplete=value?'new-password':'current-password';el('toggle').textContent=value?'Já tenho uma conta':'Criar uma conta';el('auth').querySelector('.error').textContent='';}
 async function sync(){user=await api('state');render();}
 function openEditor(id,name,body,revision){editing={id,revision};el('filename').value=name;el('code').value=body;show('editor');}
+function formatSize(bytes){
+ if(bytes<1024) return bytes.toLocaleString('pt-BR')+(bytes===1?' byte':' bytes');
+ const mib=bytes>=1048576;
+ return (bytes/(mib?1048576:1024)).toLocaleString('pt-BR',{maximumFractionDigits:2})+(mib?' MiB':' KiB');
+}
 function render(){
  el('account').textContent=user?'Sair · '+user.login:'Entrar';el('usage').hidden=!user;
  const used=user?.files.reduce((n,f)=>n+f.bytes,0)||0;
- if(user){const active=user.expires>Date.now()/1000;el('planStatus').textContent=active?'Plano Básico ativo':'Plano inativo';el('accountInfo').textContent=(user.expires?'Validade: '+date(user.expires)+'. ':'')+(used/1048576).toLocaleString('pt-BR',{maximumFractionDigits:2})+' MiB de 100 MiB usados.';el('usage').value=used/user.quota*100;}
+ if(user){
+   const active=user.expires>Date.now()/1000;
+   el('planStatus').textContent=active?'Plano Básico ativo':'Plano inativo';
+   const storage=formatSize(used)+' de '+formatSize(user.quota)+' usados';
+   el('accountInfo').textContent=(user.expires?'Validade: '+date(user.expires)+'. ':'')+storage+'.';
+   const bar=el('usage');
+   bar.value=used/user.quota*100;
+   bar.setAttribute('aria-label','Armazenamento de scripts');
+   bar.setAttribute('aria-valuetext',storage);
+ }
  else{el('planStatus').textContent='Acesso do cliente';el('accountInfo').textContent='Entre para consultar a validade do plano e o espaço utilizado.';}
  const files=el('fileList');files.replaceChildren();
  if(!user?.files.length)files.append(node('p',user?'Você ainda não salvou scripts.':'Entre para ver seus arquivos.','empty'));
