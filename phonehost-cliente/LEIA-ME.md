@@ -60,3 +60,9 @@ Use o endereço HTTPS para entrar quando essa variável estiver definida. A pág
 ## Pagamento automático
 
 [Configuração do Mercado Pago e integração com Cloudflare Pages](PAGAMENTOS.md).
+
+## Diagnosticar a conexão
+
+Em outra sessão do Termux, com servidor e túnel em execução, abra a pasta `phonehost-cliente` e execute `python diagnostico.py`. Cole a origem HTTPS do túnel em uso e a origem HTTPS do site quando solicitado. O comando também aceita `--tunel`, `--site` e `--porta` ou as variáveis de ambiente do servidor.
+
+Cada etapa consulta /api/state sem credenciais. HTTP 401 com a mensagem de login do PhoneHost confirma o caminho até a API. Compare as três linhas para identificar o primeiro trecho a conferir. O diagnóstico termina após o teste e não cria contas nem pedidos.
