@@ -18,7 +18,21 @@ function change(){const page=['arquivos','pedidos'].includes(location.hash.slice
 function need(fn){if(!backend){show('gateway');return;}if(!user){afterLogin=fn;setAuth(false);show('auth');return;}return fn();}
 function setAuth(value){registering=value;el('authTitle').textContent=value?'Criar conta':'Entrar na conta';el('authGo').textContent=value?'Criar conta':'Entrar';el('password').minLength=value?12:1;el('password').autocomplete=value?'new-password':'current-password';el('toggle').textContent=value?'Já tenho uma conta':'Criar uma conta';el('auth').querySelector('.error').textContent='';}
 async function sync(){user=await api('state');render();}
-function openEditor(id,name,body,revision){editing={id,revision};el('filename').value=name;el('code').value=body;show('editor');}
+function openEditor(id,name,body,revision){
+ const filename=el('filename'), code=el('code');
+ filename.value=name;
+ code.value=body;
+ editing={id,revision,initialName:filename.value,initialBody:code.value,saving:false};
+ show('editor');
+}
+function canCloseEditor(){
+ if(editing.saving) return false;
+ const changed=el('filename').value!==editing.initialName || el('code').value!==editing.initialBody;
+ return !changed || confirm('Descartar as alterações deste script?');
+}
+el('editor').addEventListener('cancel',event=>{
+ if(!canCloseEditor()) event.preventDefault();
+});
 function formatSize(bytes){
  if(bytes<1024) return bytes.toLocaleString('pt-BR')+(bytes===1?' byte':' bytes');
  const mib=bytes>=1048576;
@@ -48,7 +62,10 @@ function render(){
    box.append(btn('Pagar no Mercado Pago',async()=>{const link=o.checkout||(await api('buy')).checkout;if(link)location.assign(link);}));
  }else{if(user.pix)box.append(node('p','Confira o recebedor '+user.recipient+' no aplicativo do banco. Informe o número do pedido ao responsável para identificar a transferência.'),node('strong','Chave Pix '),node('code',user.pix));else box.append(node('p','Dados Pix indisponíveis. Consulte o responsável antes de transferir.'));const actions=node('div',undefined,'actions');if(user.pix)actions.append(btn('Copiar chave',async()=>{await navigator.clipboard.writeText(user.pix);message('Chave Pix copiada.');}));actions.append(btn('Cancelar pedido',async()=>{if(!confirm('Cancelar este pedido? Prossiga apenas se ainda não pagou.'))return;await api('cancel',{id:o.id});await sync();}));box.append(actions);}orders.append(box);}
 }
-document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
+document.querySelectorAll('[data-close]').forEach(button=>button.onclick=()=>{
+ const dialog=button.closest('dialog');
+ if(dialog.id!=='editor' || canCloseEditor()) dialog.close();
+});
 el('start').onclick=()=>{el('buy').focus();el('plan').scrollIntoView({block:'center'});};
 el('account').onclick=safe(async()=>{if(!user){need(()=>{});return;}await api('logout');user=null;render();message('Você saiu da conta.');});
 el('toggle').onclick=()=>setAuth(!registering);
@@ -61,7 +78,22 @@ el('myFiles').onclick=()=>need(()=>{location.hash='arquivos';});
 el('new').onclick=()=>need(()=>openEditor(null,'main.py','',null));
 el('upload').onclick=()=>need(()=>el('pick').click());
 el('pick').onchange=safe(async()=>{const f=el('pick').files[0];el('pick').value='';if(!f)return;if(f.size>131072||!f.name.toLowerCase().endsWith('.py'))throw Error('Escolha um .py de até 128 KiB.');openEditor(null,f.name,new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer()),null);});
-el('editorForm').onsubmit=safe(async e=>{e.preventDefault();await api('save',{...editing,name:el('filename').value.trim(),body:el('code').value});el('editor').close();await sync();message('Arquivo salvo.');});
+el('editorForm').onsubmit=safe(async event=>{
+ event.preventDefault();
+ if(editing.saving) return;
+ const filename=el('filename'), code=el('code');
+ editing.saving=true;
+ filename.readOnly=code.readOnly=true;
+ try{
+   await api('save',{id:editing.id,revision:editing.revision,name:filename.value.trim(),body:code.value});
+ }finally{
+   editing.saving=false;
+   filename.readOnly=code.readOnly=false;
+ }
+ el('editor').close();
+ await sync();
+ message('Arquivo salvo.');
+});
 window.addEventListener('hashchange',change);
 (async()=>{change();render();try{user=await api('state');backend=true;}catch(e){if(e.status===401)backend=true;else if(e.status)message(e.message);}render();})();
 
