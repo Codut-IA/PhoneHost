@@ -134,9 +134,14 @@ def api(c, path, data, env, headers):
         c.execute("DELETE FROM orders WHERE uid=? AND id=? AND paid IS NULL",(uid,data.get("id")))
     elif path in ("read","delete","save"):
         fid = data.get("id")
-        old = c.execute("SELECT * FROM files WHERE id=? AND uid=?",(fid,uid)).fetchone()
+        if path == "read":
+            row = c.execute("SELECT name,body,revision FROM files WHERE id=? AND uid=?", (fid,uid)).fetchone()
+            if row is None: reject(404,"Arquivo não encontrado.")
+            return {"name":row["name"],"body":bytes(row["body"]).decode(),"revision":row["revision"]}
+        old = None
+        if fid is not None:
+            old = c.execute("SELECT revision,length(body) AS bytes FROM files WHERE id=? AND uid=?", (fid,uid)).fetchone()
         if (fid is not None or path!="save") and not old: reject(404,"Arquivo não encontrado.")
-        if path=="read": return {"name":old["name"],"body":bytes(old["body"]).decode(),"revision":old["revision"]}
         if old and old["revision"]!=data.get("revision"): reject(409,"Arquivo alterado. Reabra a versão atual.")
         if path=="delete": c.execute("DELETE FROM files WHERE id=? AND uid=?",(fid,uid))
         else:
@@ -147,7 +152,7 @@ def api(c, path, data, env, headers):
             blob = body.encode()
             if len(blob)>LIMIT: reject(413,"Cada script pode ter até 128 KiB.")
             used,count=c.execute("SELECT coalesce(sum(length(body)),0),count(*) FROM files WHERE uid=?",(uid,)).fetchone()
-            if used + len(blob) - (len(old["body"]) if old else 0)>QUOTA or (not old and count>=1000):
+            if used + len(blob) - (old["bytes"] if old else 0)>QUOTA or (not old and count>=1000):
                 reject(409,"Limite de arquivos da conta atingido.")
             try:
                 if old: c.execute("UPDATE files SET name=?,body=?,revision=revision+1,updated=? WHERE id=? AND uid=?",(name,blob,now,fid,uid))
