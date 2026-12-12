@@ -73,7 +73,12 @@ function render(){
  const files=el('fileList');files.replaceChildren();
  if(!user?.files.length)files.append(node('p',user?'Você ainda não salvou scripts.':'Entre para ver seus arquivos.','empty'));
  for(const f of user?.files||[]){const row=node('div',undefined,'row'),info=node('div');info.append(node('strong',f.name),node('small',f.bytes+' bytes · '+date(f.updated)));const actions=node('div',undefined,'actions');
- actions.append(btn('Editar',async()=>{const file=await api('read',{id:f.id});openEditor(f.id,file.name,file.body,file.revision);}),btn('Baixar',async()=>{const file=await api('read',{id:f.id});const url=URL.createObjectURL(new Blob([file.body],{type:'text/plain;charset=utf-8'}));const a=node('a');a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}),btn('Excluir',async()=>{if(!confirm('Excluir '+f.name+'?'))return;await api('delete',{id:f.id,revision:f.revision});await sync();}));row.append(info,actions);files.append(row);}
+ function fileButton(label, action){
+   const button=btn(label,action);
+   button.setAttribute('aria-label',label+' '+f.name);
+   return button;
+ }
+ actions.append(fileButton('Editar',async()=>{const file=await api('read',{id:f.id});openEditor(f.id,file.name,file.body,file.revision);}),fileButton('Baixar',async()=>{const file=await api('read',{id:f.id});const url=URL.createObjectURL(new Blob([file.body],{type:'text/plain;charset=utf-8'}));const a=node('a');a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}),fileButton('Excluir',async()=>{if(!confirm('Excluir '+f.name+'?'))return;await api('delete',{id:f.id,revision:f.revision});await sync();}));row.append(info,actions);files.append(row);}
  const orders=el('orderList');orders.replaceChildren();if(!user?.orders.length)orders.append(node('p',user?'Nenhum pedido registrado.':'Entre para consultar seus pedidos.','empty'));
  for(const o of user?.orders||[]){const box=node('article',undefined,'order');box.append(node('div',o.paid?'PAGO':'AGUARDANDO CONFIRMAÇÃO','kicker'),node('h2','Plano Básico · '+currency),node('p','Pedido '+o.id+' · '+date(o.created)));if(o.paid)box.append(node('p','Pagamento confirmado em '+date(o.paid)+'.'));else if(o.mp){
    box.append(node('p','Conclua o pagamento no Mercado Pago. A liberação ocorre após a confirmação.'));
