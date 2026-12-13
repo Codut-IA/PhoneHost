@@ -17,7 +17,22 @@ function btn(label,action){const b=node('button',label);b.onclick=safe(action);r
 function change(){const page=['arquivos','pedidos'].includes(location.hash.slice(1))?location.hash.slice(1):'inicio';['inicio','arquivos','pedidos'].forEach(k=>el(k).hidden=k!==page);document.querySelectorAll('nav a').forEach(a=>{if(a.hash==='#'+page)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});}
 function need(fn){if(!backend){show('gateway');return;}if(!user){afterLogin=fn;setAuth(false);show('auth');return;}return fn();}
 function setAuth(value){registering=value;el('authTitle').textContent=value?'Criar conta':'Entrar na conta';el('authGo').textContent=value?'Criar conta':'Entrar';el('password').minLength=value?12:1;el('password').autocomplete=value?'new-password':'current-password';el('toggle').textContent=value?'Já tenho uma conta':'Criar uma conta';el('auth').querySelector('.error').textContent='';}
-async function sync(){user=await api('state');render();}
+let pendingSync;
+async function sync(){
+ const account=user;
+ if(!account) return;
+ const request=api('state');
+ pendingSync=request;
+ try{
+   const state=await request;
+   if(pendingSync===request && user===account){
+     user=state;
+     render();
+   }
+ }finally{
+   if(pendingSync===request) pendingSync=null;
+ }
+}
 function openEditor(id,name,body,revision){
  const filename=el('filename'), code=el('code');
  filename.value=name;
@@ -103,4 +118,4 @@ window.addEventListener('hashchange',change);
 (async()=>{change();render();try{user=await api('state');backend=true;}catch(e){if(e.status===401)backend=true;else if(e.status)message(e.message);}render();})();
 
 
-setInterval(()=>{if(user && !document.hidden && location.hash==='#pedidos' && user.orders.some(o=>o.mp&&!o.paid))sync().catch(()=>{});},15000);
+setInterval(()=>{if(user && !pendingSync && !document.hidden && location.hash==='#pedidos' && user.orders.some(o=>o.mp&&!o.paid))sync().catch(()=>{});},15000);
