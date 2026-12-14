@@ -1,5 +1,7 @@
 """Verifica a conexão do PhoneHost sem entrar em uma conta."""
 import argparse
+from html.parser import HTMLParser
+from pathlib import Path
 import json
 import os
 import sys
@@ -50,12 +52,72 @@ def testar(origem):
         return False, f"falha de conexão ({type(erro).__name__})"
 
 
+class RecursosDoPortal(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.rotas = {"cliente.html": "/cliente"}
+
+    def handle_starttag(self, tag, attrs):
+        atributos = dict(attrs)
+        if tag == "script":
+            url = atributos.get("src")
+        elif tag == "link" and "stylesheet" in atributos.get("rel", "").split():
+            url = atributos.get("href")
+        else:
+            return
+        if url:
+            partes = urlsplit(url)
+            if not partes.netloc and not partes.scheme and partes.path in ("cliente.css", "cliente.js"):
+                self.rotas[partes.path] = "/" + url
+
+
+def verificar_publicacao(site):
+    pasta = Path(__file__).resolve().parent.parent / "central"
+    recursos = RecursosDoPortal()
+    try:
+        recursos.feed((pasta / "cliente.html").read_text(encoding="utf-8"))
+        if set(recursos.rotas) != {"cliente.html", "cliente.js", "cliente.css"}:
+            print("O HTML local não referencia os dois recursos esperados do portal.")
+            return 1
+        cliente = build_opener(SemRedirecionamento())
+        iguais = True
+        for arquivo, rota in recursos.rotas.items():
+            esperado = (pasta / arquivo).read_bytes()
+            pedido = Request(site + rota, headers={"Accept-Encoding": "identity"})
+            try:
+                with cliente.open(pedido, timeout=8) as resposta:
+                    igual = resposta.status == 200 and resposta.read(len(esperado) + 1) == esperado
+                detalhe = "idêntico" if igual else "conteúdo diferente"
+            except HTTPError as erro:
+                with erro:
+                    detalhe = f"HTTP {erro.code}"
+                igual = False
+            except (OSError, HTTPException, ValueError) as erro:
+                detalhe = f"falha na consulta ({type(erro).__name__})"
+                igual = False
+            print(f"{arquivo}: {detalhe}")
+            iguais = iguais and igual
+        return 0 if iguais else 1
+    except (OSError, UnicodeError) as erro:
+        print(f"Falha ao ler a cópia local em central/ ({type(erro).__name__}).")
+        return 1
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--verificar-publicacao", action="store_true",
+                        help="Compara o HTML, o CSS e o JavaScript públicos com central/ nesta cópia do repositório")
     parser.add_argument("--tunel", help="Origem HTTPS do túnel em execução")
     parser.add_argument("--site", help="Origem HTTPS do site público")
     parser.add_argument("--porta", type=int, default=os.getenv("PHONEHOST_CLIENT_PORT", "8788"))
     args = parser.parse_args()
+    if args.verificar_publicacao:
+        try:
+            site = origem_https(args.site or os.getenv("PHONEHOST_SITE_ORIGIN")
+                                or input("Cole a URL HTTPS do site: "))
+        except (ValueError, EOFError) as erro:
+            parser.error(str(erro))
+        return verificar_publicacao(site)
     if not 1 <= args.porta <= 65535:
         parser.error("A porta deve estar entre 1 e 65535.")
     try:
