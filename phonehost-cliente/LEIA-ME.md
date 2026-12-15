@@ -66,3 +66,15 @@ Use o endereço HTTPS para entrar quando essa variável estiver definida. A pág
 Em outra sessão do Termux, com servidor e túnel em execução, abra a pasta `phonehost-cliente` e execute `python diagnostico.py`. Cole a origem HTTPS do túnel em uso e a origem HTTPS do site quando solicitado. O comando também aceita `--tunel`, `--site` e `--porta` ou as variáveis de ambiente do servidor.
 
 Cada etapa consulta /api/state sem credenciais. HTTP 401 com a mensagem de login do PhoneHost confirma o caminho até a API. Compare as três linhas para identificar o primeiro trecho a conferir. O diagnóstico termina após o teste e não cria contas nem pedidos.
+
+## Medir o servidor no Termux
+
+Em outra sessão, dentro de `phonehost-cliente`, use `pgrep -af servidor.py` e identifique o PID de `python servidor.py iniciar`. Substitua 12345 pelo PID mostrado:
+
+```sh
+python medir_processo.py 12345 --segundos 10
+```
+
+Faça uma medição em repouso e repita com a mesma duração enquanto usa o portal. O comando lê duas amostras do processo e termina. A CPU considera as threads desse PID, com 100% equivalente a um núcleo. A memória residente é uma estimativa ao fim da janela. Processos filhos têm PIDs próprios. Restrições de acesso do Android podem impedir a leitura.
+
+Se o Termux:API já estiver disponível, execute `termux-battery-status` antes e depois de uma série de testes e anote a porcentagem, a temperatura da bateria e se o carregador estava conectado. Essas leituras descrevem o aparelho inteiro. Uma janela curta não permite atribuir consumo de bateria a um bot específico.
