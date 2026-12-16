@@ -1,4 +1,4 @@
-"""Verifica a conexão do PhoneHost sem entrar em uma conta."""
+"""Verifica a conexão da Vereda sem entrar em uma conta."""
 import argparse
 from html.parser import HTMLParser
 from pathlib import Path
@@ -55,7 +55,8 @@ def testar(origem):
 class RecursosDoPortal(HTMLParser):
     def __init__(self):
         super().__init__()
-        self.rotas = {"cliente.html": "/cliente"}
+        self.rotas = {"cliente.html": "/cliente", "index.html": "/", "sobre.html": "/sobre",
+                      "admin.html": "/admin", "termos.html": "/termos", "marca.svg": "/marca.svg"}
 
     def handle_starttag(self, tag, attrs):
         atributos = dict(attrs)
@@ -67,17 +68,20 @@ class RecursosDoPortal(HTMLParser):
             return
         if url:
             partes = urlsplit(url)
-            if not partes.netloc and not partes.scheme and partes.path in ("cliente.css", "cliente.js"):
-                self.rotas[partes.path] = "/" + url
+            nome = partes.path.removeprefix("/")
+            if not partes.netloc and not partes.scheme and nome in (
+                    "style.css", "app.js", "cliente.css", "cliente.js", "paisagem.js", "admin.js"):
+                self.rotas[nome] = "/" + url.removeprefix("/")
 
 
 def verificar_publicacao(site):
     pasta = Path(__file__).resolve().parent.parent / "central"
     recursos = RecursosDoPortal()
     try:
-        recursos.feed((pasta / "cliente.html").read_text(encoding="utf-8"))
-        if set(recursos.rotas) != {"cliente.html", "cliente.js", "cliente.css"}:
-            print("O HTML local não referencia os dois recursos esperados do portal.")
+        for pagina in ("index.html", "cliente.html", "sobre.html", "termos.html", "admin.html"):
+            recursos.feed((pasta / pagina).read_text(encoding="utf-8"))
+        if not {"cliente.js", "cliente.css", "app.js", "style.css", "admin.js", "paisagem.js"} <= recursos.rotas.keys():
+            print("Confira se a cópia local do portal está completa.")
             return 1
         cliente = build_opener(SemRedirecionamento())
         iguais = True

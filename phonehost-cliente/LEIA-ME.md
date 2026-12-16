@@ -1,43 +1,31 @@
-# PhoneHost · Área do cliente
+# Vereda · Operação da plataforma
 
-## Iniciar no Termux
+## Iniciar e administrar
 
-Baixe o ZIP em Downloads. Se já usa o PhoneHost 2.0, mantenha-o na porta 8787. Esta área usa a porta 8788, contas próprias e outro banco de dados.
+Use Python 3.10 ou mais recente. Na primeira instalação execute no Termux:
 
 ```sh
-pkg install python unzip -y
-termux-setup-storage
-cd ~
-unzip ~/storage/downloads/phonehost-cliente.zip
-cd ~/phonehost-cliente
+pkg install git python
+git clone https://github.com/Codut-IA/PhoneHost.git
+cd PhoneHost/phonehost-cliente
+python servidor.py chave-admin
 python servidor.py iniciar
 ```
 
-Abra http://127.0.0.1:8788 no mesmo celular. Use **Entrar → Criar uma conta**. Cada cliente define usuário e senha. A conta passa a permitir gravação de scripts assim que o primeiro pedido for confirmado. Uma nova sessão encerra a anterior.
+Para atualizar uma cópia existente, veja o [guia da raiz](../README.md). Gere a chave com as mesmas variáveis de ambiente e o mesmo banco usados pelo servidor. Se perder a chave, execute localmente `python servidor.py chave-admin renovar` para invalidar a anterior e encerrar a sessão de administração. Guarde a chave em um gerenciador de senhas. O acesso administrativo dura 30 minutos.
 
-## Receber pedidos por Pix
+Abra http://127.0.0.1:8788/admin no aparelho. O rodapé das páginas também leva à administração. O painel da loja permite configurar preço em reais, formas de recebimento, identificação pública, doações voluntárias por Pix, manutenção diária e aviso geral. Apague o aviso para retirá-lo do ar. Cada alteração passa a valer na próxima consulta do portal. O painel exige uma nova leitura se outro administrador tiver salvo uma versão diferente.
 
-Antes de iniciar o servidor, informe os dados que o cliente deve ver no checkout. Se ele já estiver rodando, interrompa com Ctrl+C e reinicie no mesmo terminal.
+Complete os dados reais do fornecedor e revise as condições de uso, os prazos de atendimento, os mecanismos de privacidade e as obrigações fiscais e de retenção aplicáveis à operação antes de oferecer o plano. O documento, nome, endereço e e-mail serão publicados. A página de termos permite imprimir e guardar o texto vigente. Preserve as versões anteriores ao fazer mudanças contratuais.
 
-```sh
-cd ~/phonehost-cliente
-read -r -p 'Chave Pix do recebedor: ' PHONEHOST_PIX_KEY
-read -r -p 'Nome do recebedor no banco: ' PHONEHOST_PIX_NAME
-export PHONEHOST_PIX_KEY PHONEHOST_PIX_NAME
-python servidor.py iniciar
-```
+## Recebimentos
 
-Essas variáveis duram até encerrar o shell. Enquanto estiverem ausentes, o servidor recusa novos pedidos. O cliente escolhe **Comprar 7 dias**, confirma o pedido, copia a chave e paga R$ 5,00 no aplicativo do banco. Peça ao cliente o número do pedido para conciliar a transferência. O responsável verifica valor e recebedor no próprio extrato e usa a referência única da transação. Não confirme por captura de tela.
+- Para Pix manual, preencha a chave de vendas e o nome do titular. Após conferir o crédito e o valor no extrato, selecione **Pedidos → Confirmar Pix** e registre o identificador único da transação. O comando local `python servidor.py confirmar PEDIDO REFERENCIA_BANCARIA` também atende ao Pix manual. Repetir a mesma confirmação não soma outro período.
+- Para o [Mercado Pago](PAGAMENTOS.md), configure as credenciais no servidor, teste o webhook e ative o meio no painel. A compra gera o checkout automaticamente. É possível gerar ou recuperar o link de um pedido pendente em **Pedidos**. O pagamento aprovado no provedor libera o acesso após a conciliação.
+- As chaves de doação e de compra são campos independentes. A chave de apoio é pública quando a opção está ativa. O doador escolhe o valor no banco. A contribuição não gera pedido, saldo ou extensão de acesso.
+- Confira **Cancelamentos** regularmente. Trate imediatamente a desistência, solicite o estorno no provedor quando aplicável e registre a resposta. Em pedidos pendentes do Mercado Pago, confira o status e encerre a preferência no provedor antes de responder. A resposta encerra pedidos sem pagamento e registra o atendimento. Eventuais créditos tardios e ajustes de períodos já pagos precisam de conciliação pelo responsável. As solicitações não fazem estornos bancários automáticos.
 
-Em **outra sessão do Termux**, no mesmo aparelho:
-
-```sh
-cd ~/phonehost-cliente
-python servidor.py pedidos
-python servidor.py confirmar NUMERO_DO_PEDIDO IDENTIFICADOR_DA_TRANSACAO
-```
-
-Substitua os dois identificadores pelos valores reais. O cliente toca em **Atualizar pedidos** para ver a confirmação. A validade aumenta em sete dias a partir da confirmação ou do vencimento atual, o que for posterior. Repetir a mesma confirmação não duplica o período. Não há débito recorrente nem verificação automática de Pix.
+Cada confirmação acrescenta sete dias ao fim do período ativo ou à data da confirmação. As compras são avulsas. Use `python servidor.py pedidos` para consultar os valores registrados.
 
 ## Arquivos e dados
 
@@ -54,7 +42,7 @@ export PHONEHOST_CLIENT_ORIGIN='https://clientes.seudominio.com.br'
 python servidor.py iniciar
 ```
 
-Use o endereço HTTPS para entrar quando essa variável estiver definida. A página estática no Sites direciona o usuário ao endereço do serviço. A autenticação, os pedidos e os arquivos são atendidos por esse serviço no Termux. Teste o acesso no aparelho antes de aceitar clientes. O pacote não inclui domínio, túnel, redefinição de senha por e-mail nem execução contínua de bots.
+Use o endereço HTTPS para entrar quando essa variável estiver definida. A página pública usa o Worker para encaminhar as chamadas da API. A autenticação, os pedidos e os arquivos são atendidos por esse serviço no Termux. Teste o acesso no aparelho antes de aceitar clientes. O pacote não inclui domínio, túnel, redefinição de senha por e-mail nem execução contínua de bots.
 
 
 ## Pagamento automático
@@ -78,3 +66,8 @@ python medir_processo.py 12345 --segundos 10
 Faça uma medição em repouso e repita com a mesma duração enquanto usa o portal. O comando lê duas amostras do processo e termina. A CPU considera as threads desse PID, com 100% equivalente a um núcleo. A memória residente é uma estimativa ao fim da janela. Processos filhos têm PIDs próprios. Restrições de acesso do Android podem impedir a leitura.
 
 Se o Termux:API já estiver disponível, execute `termux-battery-status` antes e depois de uma série de testes e anote a porcentagem, a temperatura da bateria e se o carregador estava conectado. Essas leituras descrevem o aparelho inteiro. Uma janela curta não permite atribuir consumo de bateria a um bot específico.
+
+
+### Conferir a publicação
+
+Execute `python diagnostico.py --verificar-publicacao --site https://seu-site.workers.dev` com a origem real do Worker. O diagnóstico compara as páginas e os recursos da interface com a cópia em `central/`. Ele só consulta arquivos públicos.

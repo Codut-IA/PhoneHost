@@ -1,27 +1,103 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PhoneHost · Central do laboratório</title><link rel="stylesheet" href="style.css"></head><body>
-<svg style="display:none" xmlns="http://www.w3.org/2000/svg"><defs>
-<symbol id="terminal" viewBox="0 0 24 24"><path d="m4 6 6 6-6 6m9-1h7"/></symbol>
-<symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
-<symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q7 2 2 5v14q5-3 10 0 5-3 10 0V5q-5-3-10 1v13"/></symbol>
-<symbol id="plug" viewBox="0 0 24 24"><path d="m8 5 3 3m2-8 4 4M6 9l9-7m-8 6 7 7-3 3a5 5 0 0 1-7-7l3-3Zm-5 14 4-5"/></symbol>
-<symbol id="phone" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 18h4"/></symbol>
-<symbol id="code" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5m-4-14-3 18"/></symbol>
-<symbol id="person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></symbol>
-</defs></svg>
-<header><div class="bar"><a class="brand" href="#inicio"><i><svg><use href="#terminal"/></svg></i>PhoneHost</a><nav><a href="#inicio">Visão geral</a><a href="#guias">Guias</a><a href="#conexao">Conexão</a><a href="cliente.html">Área do cliente</a></nav><span class="version">v2.0</span></div></header><main>
-<section id="inicio"><div class="hero"><div class="intro"><span class="eyebrow"><b></b> PHONEHOST LAB</span><h1>Central do<br><em>laboratório.</em></h1><p>Seu espaço para configurar o Termux, preparar scripts Python e acessar o painel do PhoneHost.</p><button class="primary" id="openPanel"><svg><use href="#terminal"/></svg>Acessar painel</button></div><div class="art" aria-hidden="true"><div class="orbit"></div><div class="device"><div class="screen"><div class="notch"></div><div class="devicehead">PH / OS <span>▰</span></div><div class="glyph">›_</div><div class="screenlabel">phonehost<span>.py</span></div><div class="lines"><b></b><b></b><b></b><b></b></div></div></div><span class="arttag">FIG. PH–02 / MOBILE HOST</span></div></div>
-<h2>Acesso rápido</h2><div class="cards"><button data-go="conexao"><i><svg><use href="#plug"/></svg></i><strong>Conectar servidor</strong><small>Defina o endereço do painel.</small></button><button data-guide="0"><i><svg><use href="#phone"/></svg></i><strong>Preparar o Termux</strong><small>Inicie o serviço no celular.</small></button><button data-guide="1"><i><svg><use href="#person"/></svg></i><strong>Ativar um cliente</strong><small>Libere o acesso por sete dias.</small></button></div>
-<div class="spec"><div><span class="eyebrow">AMBIENTE</span><h2>Perfil do laboratório</h2></div><div><small>Dispositivo</small><strong>Realme C21-Y</strong></div><div><small>Ambiente</small><strong>Android / Termux</strong></div><div><small>Linguagem</small><strong>Python</strong></div></div></section>
-<section id="guias" hidden><span class="eyebrow">DOCUMENTAÇÃO</span><h1>Guias do laboratório</h1><details><summary>Preparar o Termux</summary><p>Com o arquivo phonehost-v2.zip em Downloads, execute no Termux.</p><pre>pkg update
-pkg install python unzip tmux nano -y
-termux-setup-storage
-cd ~
-unzip ~/storage/downloads/phonehost-v2.zip
-cd ~/phonehost-v2
-bash setup.sh</pre><p>Após a instalação, inicie o painel e abra o endereço local no mesmo celular.</p><pre>cd ~/phonehost-v2
-source .venv/bin/activate
-bash run.sh</pre><a href="http://127.0.0.1:8787" target="_blank" rel="noopener noreferrer">Abrir painel local</a></details>
-<details><summary>Criar e ativar um cliente</summary><p>Entre no painel como admin, crie um cliente com login, senha de pelo menos 12 caracteres e plano Básico. A conta começa inativa.</p><p>Para liberar o acesso, selecione <b>Renovar 7 dias</b>. Registre uma referência única após confirmar o pagamento externamente. Em um teste de laboratório, use uma referência de teste. O cliente já pode entrar e criar um bot.</p></details>
-<details><summary>Salvar e testar um script Python</summary><p>No painel do cliente com plano ativo, escolha <b>Novo bot</b>, dê um nome ao script e salve o código.</p><pre>print("Olá, PhoneHost!")</pre><p>Os testes dependem do executor Linux separado. O Termux armazena o código. O executor de laboratório roda testes curtos, sem rede.</p></details></section>
-<section id="conexao" hidden><span class="eyebrow">CONFIGURAÇÃO</span><h1>Conexão do painel</h1><form><label for="address">Endereço do seu PhoneHost</label><p>Informe a URL HTTPS do seu servidor ou use o endereço local no celular que roda o Termux. A preferência fica salva neste navegador.</p><input id="address" type="url" placeholder="https://painel.seudominio.com.br" required><div class="actions"><button class="primary">Salvar endereço</button><button type="button" id="local">Usar endereço local</button></div><p role="status" id="msg"></p><a id="visit" target="_blank" rel="noopener noreferrer" hidden>Abrir painel configurado</a></form></section></main><footer>PhoneHost <span>/</span> Laboratório Python</footer><script src="app.js"></script></body></html>
-
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Vereda — Seu espaço para scripts Python</title>
+  <meta name="description" content="Crie, edite e organize arquivos Python pelo navegador. Conheça o plano semanal da Vereda, plataforma de Goiânia, Goiás.">
+  <meta name="theme-color" content="#090911">
+  <meta property="og:title" content="Vereda — Seu espaço para scripts Python"><meta property="og:description" content="Crie, edite e organize arquivos Python pelo navegador. Conheça o plano semanal da Vereda, plataforma de Goiânia, Goiás."><meta property="og:type" content="website">
+  <link rel="icon" href="/marca.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  
+  <script defer src="/app.js"></script>
+  <script defer src="/paisagem.js"></script>
+  
+</head>
+<body class="index">
+  <a class="skip" href="#conteudo">Pular para o conteúdo</a>
+  <header><div class="wrap bar">
+    <a class="brand" href="/" aria-label="Vereda, início"><img width="39" height="36" alt="" src="/marca.svg">Vereda</a>
+    
+          <nav id="mainNav" aria-label="Navegação principal">
+            <a aria-current="page" href="/">Início</a>
+            <a href="/#recursos">Recursos</a>
+            <a href="/#plano">Plano</a>
+            <a href="/sobre">Sobre nós</a>
+            <a href="/#duvidas">Dúvidas</a>
+          </nav>
+          <div class="user-actions">
+            <a class="enter" href="/cliente#entrar">Entrar</a><a class="button small" href="/cliente#cadastro">Criar conta <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
+            <button class="menu" id="menu" aria-expanded="false" aria-controls="mainNav" aria-label="Menu"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+          </div>
+  </div></header>
+  <div class="announce" id="notice" role="status" hidden></div>
+  <main id="conteudo">
+    <section class="hero">
+      <canvas class="landscape" aria-hidden="true"></canvas>
+      <div class="wrap hero-content">
+        <div class="location"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></svg> Goiânia, Goiás <span></span> Brasil</div>
+        <h1>Seu código Python,<br><em>em um só lugar.</em></h1>
+        <p>Crie, edite e organize scripts para bots e automações em um espaço privado, direto no navegador.</p>
+        <div class="actions">
+          <a class="button primary" href="/cliente#cadastro">Começar agora <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
+          <a class="button secondary" href="#plano">Ver plano</a>
+        </div>
+      </div>
+    </section>
+    <section class="wrap features" id="recursos" aria-label="Recursos">
+      <article><span class="tile"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg></span><h2>Editor Python</h2><p>Escreva e ajuste seus arquivos .py direto no navegador, sem instalar nada.</p></article>
+      <article><span class="tile"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 18V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18"/></svg></span><h2>Arquivos organizados</h2><p>Importe scripts, encontre projetos pelo nome e baixe uma cópia quando quiser.</p></article>
+      <article><span class="tile"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2 3.8 5v6q0 7 8.2 11 8.2-4 8.2-11V5ZM8.5 11.5l2.5 2.4 4.6-5"/></svg></span><h2>Acesso privado</h2><p>Entre com sua conta para gerenciar seus arquivos e acompanhar seus pedidos.</p></article>
+    </section>
+    <div class="wrap split section">
+      <section id="plano" class="card plan"><span class="eyebrow">Plano Essencial</span>
+        <h2 class="price"><span data-price>Consultar valor</span> <small>/ 7 dias</small></h2>
+        <p>Pagamento avulso, sem renovação automática.</p>
+        <ul class="ticks">
+          <li><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></svg> 100 MiB para até 1.000 scripts</li>
+          <li><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></svg> Arquivos Python de até 128 KiB cada</li>
+          <li><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></svg> Edição, importação e download</li>
+        </ul>
+        <p>O plano inclui armazenamento e edição. A execução de bots e modelos de IA fica fora da oferta.</p>
+        <a class="button primary" href="/cliente#comprar">Ver resumo do plano <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
+        <small data-sale></small>
+      </section>
+      <section id="duvidas"><span class="eyebrow">Perguntas frequentes</span><h2>Antes de começar</h2>
+        <details><summary>Posso testar o painel sem pagar?</summary><p>Sim. A conta é gratuita. Para salvar scripts, ative o plano na área do cliente.</p></details>
+        <details><summary>O plano mantém meus bots online?</summary><p>O espaço guarda seus arquivos de código. Para executar um bot, baixe o script e use um ambiente de execução próprio.</p></details>
+        <details><summary>Como funciona a renovação?</summary><p>Cada pagamento confirmado acrescenta sete dias ao período ativo. Depois do vencimento, você ainda pode abrir, baixar ou excluir seus arquivos.</p></details>
+        <details><summary>Posso cancelar uma compra?</summary><p>Em Meus pedidos, registre a solicitação de cancelamento. <a href="/termos#compra">Confira os prazos e as condições.</a></p></details>
+        <details><summary>Onde o serviço funciona?</summary><p>A operação da Vereda fica em Goiânia, Goiás. <a href="/sobre#manutencao">Consulte a manutenção diária.</a></p></details>
+      </section>
+    </div>
+    <section class="wrap stripe">
+      <div><h2>Ajude a construir a Vereda</h2><p>Contribua pelo desenvolvimento de mais sistemas e mais tecnologias para o Brasil, Goiás e Goiânia.</p></div>
+      <button class="secondary" data-donate><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21 3.4 12.5a5.9 5.9 0 0 1 8.6-8 5.9 5.9 0 0 1 8.6 8Z"/></svg> Fazer uma doação</button>
+    </section>
+    <p class="wrap identity" data-supplier></p>
+</main>
+  <footer>
+    <div class="wrap footer-links">
+      <div><a class="brand" href="/" aria-label="Vereda, início"><img width="39" height="36" alt="" src="/marca.svg">Vereda</a><p>Goiânia, Goiás · Brasil</p></div>
+      <div><strong>Plataforma</strong><a href="/#recursos">Recursos</a><a href="/#plano">Plano Essencial</a><a href="/cliente">Área do cliente</a></div>
+      <div><strong>Vereda</strong><a href="/sobre">Sobre nós</a><a href="/sobre#manutencao">Manutenção</a><button class="text-link" data-donate><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21 3.4 12.5a5.9 5.9 0 0 1 8.6-8 5.9 5.9 0 0 1 8.6 8Z"/></svg> Apoiar o projeto</button></div>
+      <div><strong>Informações</strong><a href="/termos#uso">Termos de uso</a><a href="/termos#compra">Compras e cancelamento</a><a href="/termos#privacidade">Privacidade</a><a href="/sobre#contato">Atendimento</a></div>
+    </div>
+    <div class="wrap bottom"><span>© 2026 Vereda</span><a href="/admin"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3M12 14v3"/></svg> Administração</a></div>
+  </footer>
+  <dialog id="donate" aria-labelledby="donateTitle">
+    <button class="close" data-close aria-label="Fechar"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></svg></button>
+    <span class="tile"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21 3.4 12.5a5.9 5.9 0 0 1 8.6-8 5.9 5.9 0 0 1 8.6 8Z"/></svg></span>
+    <h2 id="donateTitle">Apoie a Vereda</h2>
+    <p>Nosso lema é “pelo desenvolvimento demais sistemas e mais tecnologias para o Brasil, Goiás e Goiânia”.</p>
+    <p>A doação é opcional. Escolha o valor no seu banco. O apoio não ativa nem renova o plano.</p>
+    <div id="giftDetails" hidden>
+      <p>Confira o titular antes de transferir por Pix.</p>
+      <strong id="giftRecipient"></strong><code id="giftKey"></code>
+      <button class="primary" id="copyGift"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 8h12v13H8zM15 5V3H3v12h2"/></svg> Copiar chave Pix</button>
+    </div>
+    <p id="giftFeedback" role="status"></p>
+  </dialog>
+</body>
+</html>

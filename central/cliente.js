@@ -1,144 +1,364 @@
 'use strict';
-const el=id=>document.getElementById(id);
-let user=null, backend=false, registering=false, editing=null, afterLogin=null;
-const currency='R$ 5,00';
-const date=seconds=>new Date(seconds*1000).toLocaleString('pt-BR');
-function show(id){const d=el(id);const err=d.querySelector('.error');if(err)err.textContent='';if(!d.open)d.showModal();}
-function message(text){el('notice').textContent=text;el('notice').hidden=!text;}
-function error(text){const target=document.querySelector('dialog[open] .error');if(target)target.textContent=text;else message(text);}
-function safe(fn){return async event=>{const button=event?.currentTarget; const lock=button?.tagName==='BUTTON';if(lock)button.disabled=true;try{await fn(event);}catch(e){error(e.message);}finally{if(lock)button.disabled=false;}};}
-async function api(action,data={}){
- const res=await fetch('/api/'+action,{method:'POST',headers:{'Content-Type':'application/json','X-PhoneHost':'client'},credentials:'same-origin',body:JSON.stringify(data)});
- if(!res.headers.get('content-type')?.includes('application/json'))throw Error('Serviço do cliente indisponível.');
- const out=await res.json();if(!res.ok){const e=Error(out.error||'Falha na solicitação.');e.status=res.status;throw e;}return out;
-}
-function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
-function btn(label,action){const b=node('button',label);b.onclick=safe(action);return b;}
-function change(){const page=['arquivos','pedidos'].includes(location.hash.slice(1))?location.hash.slice(1):'inicio';['inicio','arquivos','pedidos'].forEach(k=>el(k).hidden=k!==page);document.querySelectorAll('nav a').forEach(a=>{if(a.hash==='#'+page)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});}
-let connecting;
-function connect() {
- if (!connecting) {
-   connecting = api('state').then(data => { user=data; backend=true; })
-     .catch(e => { if(e.status!==401) throw e; user=null; backend=true; })
-     .finally(() => { connecting=null; });
- }
- return connecting;
-}
-async function need(fn) {
- if (!backend) {
-   if (location.protocol==='file:') { show('gateway'); return; }
-   try { await connect(); }
-   catch(e) { message('Falha ao conectar ao servidor. '+e.message+' Tente novamente em Entrar.'); return; }
-   message(''); render();
- }
- if (!user) { afterLogin=fn; setAuth(false); show('auth'); return; }
- return fn();
-}
-function setAuth(value){registering=value;el('authTitle').textContent=value?'Criar conta':'Entrar na conta';el('authGo').textContent=value?'Criar conta':'Entrar';el('password').minLength=value?12:1;el('password').autocomplete=value?'new-password':'current-password';el('toggle').textContent=value?'Já tenho uma conta':'Criar uma conta';el('auth').querySelector('.error').textContent='';}
+let user = null;
 let pendingSync;
-async function sync(){
- const account=user;
- if(!account) return;
- const request=api('state');
- pendingSync=request;
- try{
-   const state=await request;
-   if(pendingSync===request && user===account){
-     user=state;
-     render();
-   }
- }finally{
-   if(pendingSync===request) pendingSync=null;
- }
-}
-function openEditor(id,name,body,revision){
- const filename=el('filename'), code=el('code');
- filename.value=name;
- code.value=body;
- editing={id,revision,initialName:filename.value,initialBody:code.value,saving:false};
- show('editor');
-}
-function canCloseEditor(){
- if(editing.saving) return false;
- const changed=el('filename').value!==editing.initialName || el('code').value!==editing.initialBody;
- return !changed || confirm('Descartar as alterações deste script?');
-}
-el('editor').addEventListener('cancel',event=>{
- if(!canCloseEditor()) event.preventDefault();
-});
-function formatSize(bytes){
- if(bytes<1024) return bytes.toLocaleString('pt-BR')+(bytes===1?' byte':' bytes');
- const mib=bytes>=1048576;
- return (bytes/(mib?1048576:1024)).toLocaleString('pt-BR',{maximumFractionDigits:2})+(mib?' MiB':' KiB');
-}
-function render(){
- el('account').textContent=user?'Sair · '+user.login:'Entrar';el('usage').hidden=!user;
- const used=user?.files.reduce((n,f)=>n+f.bytes,0)||0;
- if(user){
-   const active=user.expires>Date.now()/1000;
-   el('planStatus').textContent=active?'Plano Básico ativo':'Plano inativo';
-   const storage=formatSize(used)+' de '+formatSize(user.quota)+' usados';
-   el('accountInfo').textContent=(user.expires?'Validade: '+date(user.expires)+'. ':'')+storage+'.';
-   const bar=el('usage');
-   bar.value=used/user.quota*100;
-   bar.setAttribute('aria-label','Armazenamento de scripts');
-   bar.setAttribute('aria-valuetext',storage);
- }
- else{el('planStatus').textContent='Acesso do cliente';el('accountInfo').textContent='Entre para consultar a validade do plano e o espaço utilizado.';}
- const files=el('fileList');files.replaceChildren();
- if(!user?.files.length)files.append(node('p',user?'Você ainda não salvou scripts.':'Entre para ver seus arquivos.','empty'));
- for(const f of user?.files||[]){const row=node('div',undefined,'row'),info=node('div');info.append(node('strong',f.name),node('small',f.bytes+' bytes · '+date(f.updated)));const actions=node('div',undefined,'actions');
- function fileButton(label, action){
-   const button=btn(label,action);
-   button.setAttribute('aria-label',label+' '+f.name);
-   return button;
- }
- actions.append(fileButton('Editar',async()=>{const file=await api('read',{id:f.id});openEditor(f.id,file.name,file.body,file.revision);}),fileButton('Baixar',async()=>{const file=await api('read',{id:f.id});const url=URL.createObjectURL(new Blob([file.body],{type:'text/plain;charset=utf-8'}));const a=node('a');a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}),fileButton('Excluir',async()=>{if(!confirm('Excluir '+f.name+'?'))return;await api('delete',{id:f.id,revision:f.revision});await sync();}));row.append(info,actions);files.append(row);}
- const orders=el('orderList');orders.replaceChildren();if(!user?.orders.length)orders.append(node('p',user?'Nenhum pedido registrado.':'Entre para consultar seus pedidos.','empty'));
- for(const o of user?.orders||[]){const box=node('article',undefined,'order');box.append(node('div',o.paid?'PAGO':'AGUARDANDO CONFIRMAÇÃO','kicker'),node('h2','Plano Básico · '+currency),node('p','Pedido '+o.id+' · '+date(o.created)));if(o.paid)box.append(node('p','Pagamento confirmado em '+date(o.paid)+'.'));else if(o.mp){
-   box.append(node('p','Conclua o pagamento no Mercado Pago. A liberação ocorre após a confirmação.'));
-   box.append(btn('Pagar no Mercado Pago',async()=>{const link=o.checkout||(await api('buy')).checkout;if(link)location.assign(link);}));
- }else{if(user.pix)box.append(node('p','Confira o recebedor '+user.recipient+' no aplicativo do banco. Informe o número do pedido ao responsável para identificar a transferência.'),node('strong','Chave Pix '),node('code',user.pix));else box.append(node('p','Dados Pix indisponíveis. Consulte o responsável antes de transferir.'));const actions=node('div',undefined,'actions');if(user.pix)actions.append(btn('Copiar chave',async()=>{await navigator.clipboard.writeText(user.pix);message('Chave Pix copiada.');}));actions.append(btn('Cancelar pedido',async()=>{if(!confirm('Cancelar este pedido? Prossiga apenas se ainda não pagou.'))return;await api('cancel',{id:o.id});await sync();}));box.append(actions);}orders.append(box);}
-}
-document.querySelectorAll('[data-close]').forEach(button=>button.onclick=()=>{
- const dialog=button.closest('dialog');
- if(dialog.id!=='editor' || canCloseEditor()) dialog.close();
-});
-el('start').onclick=()=>{el('buy').focus();el('plan').scrollIntoView({block:'center'});};
-el('account').onclick=safe(async()=>{if(!user){need(()=>{});return;}await api('logout');user=null;render();message('Você saiu da conta.');});
-el('toggle').onclick=()=>setAuth(!registering);
-el('authForm').onsubmit=safe(async e=>{e.preventDefault();user=await api(registering?'register':'login',{login:el('username').value,password:el('password').value});el('password').value='';el('auth').close();render();if(afterLogin){const next=afterLogin;afterLogin=null;await next();}});
-el('gatewayForm').onsubmit=safe(e=>{e.preventDefault();const u=new URL(el('origin').value);if(u.username||u.password||u.search||u.hash||!(u.protocol==='https:'||(u.protocol==='http:'&&['localhost','127.0.0.1'].includes(u.hostname))))throw Error('Use HTTPS ou o endereço local do Termux.');location.assign(u.origin+'/cliente.html'+location.hash);});
-el('buy').onclick=safe(()=>need(()=>{if(user.orders.some(o=>!o.paid)){location.hash='pedidos';return;}el('checkout').querySelector('p').textContent=user.automatic?'Plano Básico por sete dias. Total de R$ 5,00. Você será redirecionado ao Mercado Pago. A confirmação libera o acesso automaticamente.':'Plano Básico por sete dias. Total de R$ 5,00. O Pix deste pedido será confirmado pelo responsável.';show('checkout');}));
-el('place').onclick=safe(async()=>{const result=await api('buy');if(result.checkout){location.assign(result.checkout);return;}el('checkout').close();await sync();location.hash='pedidos';});
-el('refresh').onclick=safe(()=>need(()=>sync()));
-el('myFiles').onclick=()=>need(()=>{location.hash='arquivos';});
-el('new').onclick=()=>need(()=>openEditor(null,'main.py','',null));
-el('upload').onclick=()=>need(()=>el('pick').click());
-el('pick').onchange=safe(async()=>{const f=el('pick').files[0];el('pick').value='';if(!f)return;if(f.size>131072||!f.name.toLowerCase().endsWith('.py'))throw Error('Escolha um .py de até 128 KiB.');openEditor(null,f.name,new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer()),null);});
-el('editorForm').onsubmit=safe(async event=>{
- event.preventDefault();
- if(editing.saving) return;
- const filename=el('filename'), code=el('code');
- editing.saving=true;
- filename.readOnly=code.readOnly=true;
- try{
-   await api('save',{id:editing.id,revision:editing.revision,name:filename.value.trim(),body:code.value});
- }finally{
-   editing.saving=false;
-   filename.readOnly=code.readOnly=false;
- }
- el('editor').close();
- await sync();
- message('Arquivo salvo.');
-});
-window.addEventListener('hashchange',change);
-(async()=>{
- change(); render();
- if(location.protocol==='file:') return;
- try { await connect(); } catch(e) { message('Falha ao conectar ao servidor. '+e.message); }
- render();
-})();
+let editing;
+let offer;
+let registering = false;
+let buying = location.hash === '#comprar';
+let session = 0;
+const isActive = () => user && user.expires > Date.now() / 1000;
 
+function clientRequest(action, data = {}) {
+  if (!user) throw Error('Entre novamente para continuar.');
+  return api(action, {...data, account:user.login});
+}
 
-setInterval(()=>{if(user && !pendingSync && !document.hidden && location.hash==='#pedidos' && user.orders.some(o=>o.mp&&!o.paid))sync().catch(()=>{});},15000);
+function selectPage() {
+  const hash = location.hash.slice(1);
+  if (!user) {
+    registering = hash === 'cadastro';
+    byId('authTitle').textContent = registering ? 'Crie sua conta' : 'Entre na sua conta';
+    byId('authGo').textContent = registering ? 'Criar conta' : 'Entrar';
+    byId('toggle').textContent = registering ? 'Já tenho uma conta' : 'Criar uma conta';
+    byId('agreement').hidden = !registering;
+    byId('agree').required = registering;
+    byId('password').minLength = registering ? 12 : 1;
+    byId('password').autocomplete = registering ? 'new-password' : 'current-password';
+    byId('authForm').querySelector('.error').textContent = '';
+    return;
+  }
+  const page = ['arquivos','pedidos'].includes(hash) ? hash : 'inicio';
+  for (const key of ['inicio','arquivos','pedidos']) byId(key).hidden = key !== page;
+  document.querySelectorAll('.tabs a').forEach(link => {
+    if (link.hash === '#' + page) link.setAttribute('aria-current','page');
+    else link.removeAttribute('aria-current');
+  });
+  if (buying || hash === 'comprar') {
+    buying = false;
+    history.replaceState(null,'','#inicio');
+    openCheckout().catch(error => feedback(error.message));
+  }
+}
+
+function signedIn(account) {
+  if (account && !account.shop) {
+    throw Error('Estamos atualizando a área do cliente. Tente entrar novamente em instantes.');
+  }
+  session++;
+  pendingSync = null;
+  user = account;
+  byId('access').hidden = !!user;
+  byId('workspace').hidden = byId('account').hidden = !user;
+  byId('homeLink').hidden = !!user;
+  byId('password').value = '';
+  byId('agree').checked = false;
+  byId('query').value = '';
+  feedback('');
+  if (user) {
+    if (['#cadastro','#entrar'].includes(location.hash)) history.replaceState(null,'','#inicio');
+    render();
+  } else {
+    byId('authForm').reset();
+    for (const key of ['fileList','orderList','welcome','expiry','accountInfo','fileCount','planStatus']) {
+      byId(key).replaceChildren();
+    }
+    byId('usage').value = 0;
+    byId('usage').removeAttribute('aria-valuetext');
+    byId('checkout').close();
+    byId('purchaseForm').reset();
+    if (!byId('editor').open) clearEditor();
+  }
+  selectPage();
+}
+
+async function sync() {
+  if (!user) return;
+  const account = user;
+  const request = clientRequest('state');
+  pendingSync = request;
+  try {
+    const data = await request;
+    if (pendingSync !== request || user !== account) return;
+    if (data.login !== account.login) {
+      signedIn(null);
+      feedback('A conta mudou em outra aba. Entre novamente.');
+      return;
+    }
+    const confirmed = data.orders.some(order => order.paid && account.orders.some(prior => prior.id === order.id && !prior.paid));
+    user = data;
+    render();
+    if (confirmed) feedback('Pagamento confirmado. Consulte a validade do plano na visão geral.');
+  } catch (error) {
+    if (pendingSync !== request || user !== account) return;
+    if (error.status === 401) signedIn(null);
+    throw error;
+  } finally {
+    if (pendingSync === request) pendingSync = null;
+  }
+}
+
+function formatSize(bytes) {
+  if (bytes < 1024) return bytes + (bytes === 1 ? ' byte' : ' bytes');
+  const mib = bytes >= 1048576;
+  return (bytes / (mib ? 1048576 : 1024)).toLocaleString('pt-BR',{maximumFractionDigits:2}) + (mib ? ' MiB' : ' KiB');
+}
+
+function render() {
+  displayOffer(user.shop);
+  byId('welcome').textContent = 'Olá, ' + user.login;
+  byId('planStatus').textContent = isActive() ? 'Plano ativo' : 'Plano inativo';
+  byId('expiry').textContent = user.expires ? 'Validade em ' + when(user.expires) : 'Ative o plano para salvar seus scripts.';
+  const pending = user.orders.some(order => !order.paid && !order.closed);
+  byId('buy').textContent = pending ? 'Ver pedido pendente' : isActive() ? 'Renovar por 7 dias' : 'Ver plano';
+  const used = user.files.reduce((total, file) => total + file.bytes, 0);
+  const storage = formatSize(used) + ' de ' + formatSize(user.quota) + ' usados';
+  byId('fileCount').textContent = user.files.length + (user.files.length === 1 ? ' arquivo' : ' arquivos');
+  byId('accountInfo').textContent = storage;
+  byId('usage').value = used / user.quota * 100;
+  byId('usage').setAttribute('aria-valuetext', storage);
+  renderFiles();
+  renderOrders();
+}
+
+function download(name, body) {
+  const url = URL.createObjectURL(new Blob([body], {type:'text/plain;charset=utf-8'}));
+  const link = element('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+function renderFiles() {
+  const list = byId('fileList');
+  const query = byId('query').value.trim().toLowerCase();
+  list.replaceChildren();
+  for (const file of user.files.filter(item => item.name.toLowerCase().includes(query))) {
+    const row = element('div', undefined, 'row');
+    const info = element('div');
+    info.append(element('strong', file.name), element('small', formatSize(file.bytes) + ' · ' + when(file.updated)));
+    const actions = element('div', undefined, 'actions');
+    function add(label, handler) {
+      const button = actionButton(label, handler);
+      button.setAttribute('aria-label', label + ' ' + file.name);
+      actions.append(button);
+    }
+    add('Editar', async () => {
+      const current = session;
+      const data = await clientRequest('read', {id:file.id});
+      if (current === session) openEditor(file.id, data.name, data.body, data.revision);
+    });
+    add('Baixar', async () => {
+      const current = session;
+      const data = await clientRequest('read', {id:file.id});
+      if (current === session) download(data.name, data.body);
+    });
+    add('Excluir', async () => {
+      if (!confirm('Excluir ' + file.name + ' permanentemente?')) return;
+      await clientRequest('delete', {id:file.id, revision:file.revision});
+      await sync();
+    });
+    row.append(info, actions);
+    list.append(row);
+  }
+  if (!list.childElementCount) list.append(element('p',query ? 'Nenhum arquivo encontrado.' : 'Você ainda não salvou scripts.'));
+}
+
+function openEditor(id, name, body, revision) {
+  if (byId('editor').open) return;
+  byId('filename').value = name;
+  byId('code').value = body;
+  editing = {id, revision, name, body:byId('code').value, session, saving:false};
+  byId('editorForm').querySelector('.error').textContent = '';
+  byId('editorTitle').textContent = id ? 'Editar script' : 'Novo script';
+  updateSize();
+  byId('editor').showModal();
+}
+function clearEditor() {
+  editing = null;
+  byId('editorForm').reset();
+}
+function updateSize() {
+  byId('size').textContent = formatSize(new Blob([byId('code').value]).size) + ' de 128 KiB';
+}
+byId('editor').addEventListener('cancel', event => {
+  const changed = editing.name !== byId('filename').value || editing.body !== byId('code').value;
+  if (editing.saving || (changed && !confirm('Descartar as alterações deste script?'))) event.preventDefault();
+});
+byId('editor').onclose = clearEditor;
+byId('editorForm').onsubmit = handle(async () => {
+  if (!user || session !== editing.session) throw Error('A sessão mudou. Copie o código antes de fechar.');
+  const filename = byId('filename');
+  const code = byId('code');
+  editing.saving = filename.readOnly = code.readOnly = true;
+  try {
+    await clientRequest('save', {id:editing.id, revision:editing.revision, name:filename.value.trim(), body:code.value});
+  } catch (error) {
+    if (error.status === 401) {
+      signedIn(null);
+      throw Error('Sessão expirada. Copie seu código antes de fechar e entrar novamente.');
+    }
+    throw error;
+  } finally {
+    editing.saving = filename.readOnly = code.readOnly = false;
+  }
+  byId('editor').close();
+  await sync();
+  feedback('Arquivo salvo.');
+});
+byId('new').onclick = () => openEditor(null,'main.py','',null);
+byId('upload').onclick = () => byId('pick').click();
+byId('pick').onchange = handle(async () => {
+  const file = byId('pick').files[0];
+  byId('pick').value = '';
+  if (!file) return;
+  if (file.size > 131072 || !file.name.toLowerCase().endsWith('.py')) throw Error('Escolha um .py de até 128 KiB.');
+  const current = session;
+  const body = new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
+  if (current === session) openEditor(null,file.name,body,null);
+});
+byId('code').oninput = updateSize;
+byId('query').oninput = renderFiles;
+
+async function openCheckout() {
+  if (user.orders.some(order => !order.paid && !order.closed)) {
+    location.hash = 'pedidos';
+    return;
+  }
+  const current = session;
+  const fresh = await api('shop');
+  if (current !== session) return;
+  offer = fresh;
+  displayOffer(offer);
+  byId('purchaseForm').reset();
+  byId('purchaseForm').querySelector('.error').textContent = '';
+  byId('total').textContent = money(offer.price);
+  byId('seller').textContent = sellerText(offer);
+  const fields = byId('methods');
+  fields.replaceChildren(element('legend','Pagamento'));
+  for (const [method, name] of [['automatic','Mercado Pago'],['manual','Pix manual']]) {
+    if (!offer[method]) continue;
+    const label = element('label', undefined, 'option');
+    const radio = element('input');
+    radio.type = 'radio';
+    radio.required = true;
+    radio.name = 'method';
+    radio.value = method;
+    radio.checked = !fields.querySelector('input');
+    label.append(radio, name);
+    fields.append(label);
+  }
+  const paused = !offer.automatic && !offer.manual;
+  byId('consent').hidden = byId('place').hidden = paused;
+  byId('accept').disabled = paused;
+  if (paused) fields.append(element('p','Novas compras temporariamente indisponíveis.'));
+  byId('checkout').showModal();
+}
+byId('buy').onclick = handle(openCheckout);
+byId('purchaseForm').onsubmit = handle(async () => {
+  const result = await clientRequest('buy', {
+    revision:offer.revision, amount:offer.price,
+    accepted:byId('accept').checked, method:new FormData(byId('purchaseForm')).get('method')
+  });
+  if (result.checkout) {
+    location.assign(result.checkout);
+    return;
+  }
+  byId('checkout').close();
+  history.replaceState(null,'','#pedidos');
+  selectPage();
+  await sync();
+  feedback('Pedido recebido. Confira o valor e o titular antes de pagar.');
+});
+
+function receipt(order) {
+  const contract = order.contract ? JSON.parse(order.contract) : null;
+  const content = [
+    'Vereda · Pedido ' + order.id, 'Cliente ' + user.login, when(order.created),
+    'Plano Essencial · 7 dias · 100 MiB · 1.000 scripts de até 128 KiB.',
+    'Edição e armazenamento. Execução de bots e IA fora da oferta.',
+    money(order.amount) + (order.mp ? ' · Mercado Pago' : ' · Pix manual'),
+    order.paid ? 'Pago em ' + when(order.paid) : order.closed ? 'Encerrado' : 'Pendente',
+    'Compra avulsa. Arrependimento em sete dias pela área de pedidos ou atendimento.',
+    contract ? sellerText(contract) : '', contract?.maintenance || '',
+    contract ? 'Termos ' + contract.version : '', location.origin + '/termos'
+  ];
+  download('vereda-' + order.id + '.txt',content.join('\n'));
+}
+function renderOrders() {
+  const list = byId('orderList');
+  list.replaceChildren();
+  if (!user.orders.length) list.append(element('p','Nenhum pedido registrado.'));
+  for (const order of user.orders) {
+    const box = element('article', undefined, 'card order');
+    const actions = element('div', undefined, 'actions');
+    box.append(element('span', order.paid ? 'Pagamento confirmado' : order.closed ? 'Pedido encerrado' : 'Pagamento pendente', 'eyebrow'),
+      element('h2','Essencial · ' + money(order.amount)),
+      element('p','Pedido ' + order.id + ' · ' + when(order.created) + (order.mp ? ' · Mercado Pago' : ' · Pix manual')));
+    if (order.paid) box.append(element('p','Pago em ' + when(order.paid)));
+    else if (!order.requested && order.mp) {
+      actions.append(actionButton('Pagar no Mercado Pago', async () => {
+        const link = order.checkout || (await clientRequest('buy', {id:order.id})).checkout;
+        if (link) location.assign(link);
+      }));
+    } else if (!order.requested && order.pix_key) {
+      box.append(element('p','Confira o titular ' + order.pix_owner + ' no banco. Informe o número do pedido ao atendimento para identificar o Pix.'), element('code',order.pix_key));
+      actions.append(actionButton('Copiar chave', async () => {
+        await navigator.clipboard.writeText(order.pix_key);
+        feedback('Chave Pix copiada.');
+      }));
+    }
+    actions.append(actionButton('Baixar resumo', () => receipt(order)));
+    if (order.requested) {
+      box.append(element('p','Solicitação de cancelamento recebida em ' + when(order.requested) + '. Protocolo ' + order.id + '.'));
+      if (order.response) box.append(element('p','Resposta da equipe em ' + when(order.answered) + ' · ' + order.response));
+    } else {
+      actions.append(actionButton('Solicitar cancelamento', async () => {
+        if (!confirm('Solicitar o cancelamento do pedido ' + order.id + '? A equipe receberá a solicitação para análise e estorno, quando aplicável.')) return;
+        await clientRequest('cancel', {id:order.id,request:true});
+        await sync();
+      }));
+      if (!order.paid && !order.mp) actions.append(actionButton('Excluir pedido não pago',async () => {
+        if (!confirm('Excluir este pedido? Prossiga apenas se ainda não pagou.')) return;
+        await clientRequest('cancel',{id:order.id});
+        await sync();
+      }));
+    }
+    box.append(actions);
+    list.append(box);
+  }
+}
+
+byId('account').onclick = handle(async () => {
+  try { await clientRequest('logout'); } catch (error) { if (error.status !== 401) throw error; }
+  history.replaceState(null,'','#entrar');
+  signedIn(null);
+  feedback('Você saiu da conta.');
+});
+byId('toggle').onclick = () => location.hash = registering ? 'entrar' : 'cadastro';
+byId('authForm').onsubmit = handle(async () => {
+  const account = await api(registering ? 'register' : 'login', {
+    login:byId('username').value, password:byId('password').value
+  });
+  signedIn(account);
+});
+byId('refresh').onclick = handle(sync);
+window.addEventListener('hashchange', () => {
+  feedback('');
+  selectPage();
+});
+selectPage();
+const initialSession = session;
+api('state').then(data => {
+  if (initialSession === session) signedIn(data);
+}).catch(error => {
+  if (session !== initialSession) return;
+  if (error.status !== 401) feedback('Não foi possível consultar a sessão. Tente entrar novamente.');
+  api('shop').then(displayOffer).catch(() => {});
+});
+setInterval(() => {
+  if (user && !pendingSync && !document.hidden && location.hash === '#pedidos' &&
+      user.orders.some(order => order.mp && !order.paid && !order.requested)) {
+    sync().catch(error => feedback(error.message));
+  }
+}, 15000);

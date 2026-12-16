@@ -1,17 +1,137 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PhoneHost · Área do cliente</title><link rel="stylesheet" href="cliente.css"></head><body><header><div class="top"><a class="brand" href="#inicio"><b>›_</b>PhoneHost</a><span>Área do cliente</span><button id="account">Entrar</button></div></header><main><nav aria-label="Área do cliente"><a href="#inicio">Visão geral</a><a href="#arquivos">Arquivos</a><a href="#pedidos">Meus pedidos</a></nav><p id="notice" role="status" hidden></p>
-<section id="inicio"><div class="hero"><div><div class="kicker">PHONEHOST / PYTHON</div><h1>Seu espaço<br>para <em>código.</em></h1><p>Crie, edite e guarde seus scripts Python em um espaço privado no servidor.</p><button class="accent" id="start">Ver plano semanal</button></div><div class="illustration" aria-hidden="true"><div class="window"><div class="dots">● ● ● <span>main.py</span></div><pre><i>from</i> datetime <i>import</i> date
-
-<i>def</i> <b>iniciar</b>():
-    dia = date.today()
-    <b>print</b>(<mark>"Olá, PhoneHost!"</mark>)
-
-iniciar()<s>▍</s></pre></div></div></div>
-<div class="twocol"><article id="plan"><div class="kicker">PLANO BÁSICO</div><h2>R$ 5,00 <small>/ 7 dias</small></h2><p>100 MiB por conta · Scripts .py de até 128 KiB · Editor e download</p><button class="accent" id="buy">Comprar 7 dias</button><p class="foot">Pagamento por pedido. Cada renovação acrescenta sete dias.</p></article><article><div class="kicker">MINHA CONTA</div><h2 id="planStatus">Acesso do cliente</h2><p id="accountInfo">Entre para consultar a validade do plano e o espaço utilizado.</p><progress id="usage" max="100" value="0" hidden></progress><button id="myFiles">Abrir arquivos</button></article></div></section>
-<section id="arquivos" hidden><div class="kicker">ARMAZENAMENTO</div><h1>Meus arquivos</h1><div class="actions"><button class="accent" id="new">Novo script</button><button id="upload">Importar .py</button><input id="pick" type="file" accept=".py" hidden></div><div class="box" id="fileList"></div></section>
-<section id="pedidos" hidden><div class="kicker">ASSINATURA</div><h1>Meus pedidos</h1><div class="actions"><button id="refresh">Atualizar pedidos</button></div><div id="orderList"></div></section>
-</main><footer>PhoneHost <span>/</span> Área do cliente</footer>
-<dialog id="auth" aria-labelledby="authTitle"><form id="authForm"><div class="kicker">CONTA PHONEHOST</div><h2 id="authTitle">Entrar na conta</h2><label>Usuário<input id="username" required pattern="[A-Za-z0-9_]{3,32}" maxlength="32" autocomplete="username" autocapitalize="none" spellcheck="false" aria-describedby="usernameHint"></label><small id="usernameHint">Use de 3 a 32 caracteres: letras de A a Z sem acentos, números ou sublinhado (_).</small><label>Senha<input id="password" type="password" required maxlength="128" autocomplete="current-password" aria-describedby="passwordHint"></label><small id="passwordHint">Para criar uma conta, use uma senha de pelo menos 12 caracteres.</small><p class="error" role="alert"></p><div class="actions"><button class="accent" id="authGo">Entrar</button><button type="button" data-close>Fechar</button></div><button type="button" class="link" id="toggle">Criar uma conta</button></form></dialog>
-<dialog id="gateway" aria-labelledby="gatewayTitle"><form id="gatewayForm"><div class="kicker">SERVIDOR DO CLIENTE</div><h2 id="gatewayTitle">Abrir o portal conectado</h2><p>Informe o endereço do serviço de clientes. No celular que roda o servidor, use o endereço local abaixo.</p><label>Endereço do portal<input type="url" id="origin" required value="http://127.0.0.1:8788"></label><p class="error" role="alert"></p><div class="actions"><button class="accent">Abrir portal</button><button type="button" data-close>Fechar</button></div></form></dialog>
-<dialog id="checkout" aria-labelledby="checkoutTitle"><h2 id="checkoutTitle">Confirmar pedido</h2><p>Plano Básico por sete dias. Total de <strong>R$ 5,00</strong>. Os dados do Pix aparecem após criar o pedido. A vigência começa na confirmação pelo responsável.</p><p class="error" role="alert"></p><div class="actions"><button class="accent" id="place">Gerar pedido</button><button data-close>Voltar</button></div></dialog>
-<dialog id="editor" aria-labelledby="editorTitle"><form id="editorForm"><div class="kicker">EDITOR PYTHON</div><h2 id="editorTitle">Script</h2><label>Nome do arquivo<input id="filename" maxlength="93" required placeholder="main.py"></label><label>Código<textarea id="code" rows="12" spellcheck="false"></textarea></label><p class="error" role="alert"></p><div class="actions"><button class="accent">Salvar arquivo</button><button type="button" data-close>Fechar</button></div></form></dialog>
-<script src="cliente.js?v=ca99600"></script></body></html>
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Área do cliente — Vereda</title>
+  <meta name="description" content="Gerencie seus scripts Python, planos e pedidos.">
+  <meta name="theme-color" content="#090911">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/marca.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="cliente.css">
+  <script defer src="/app.js"></script>
+  <script defer src="/paisagem.js"></script>
+  <script defer src="cliente.js"></script>
+</head>
+<body class="cliente">
+  <a class="skip" href="#conteudo">Pular para o conteúdo</a>
+  <header><div class="wrap bar">
+    <a class="brand" href="/" aria-label="Vereda, início"><img width="39" height="36" alt="" src="/marca.svg">Vereda</a>
+    
+          <nav id="mainNav" aria-label="Navegação principal">
+            <a href="/">Início</a>
+            <a href="/#recursos">Recursos</a>
+            <a href="/#plano">Plano</a>
+            <a href="/sobre">Sobre nós</a>
+            <a href="/#duvidas">Dúvidas</a>
+          </nav>
+          <div class="user-actions">
+            <button id="account" hidden>Sair <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M10 4H4v16h6M9 12h12m-5-5 5 5-5 5"/></svg></button><a id="homeLink" href="/">Voltar ao início</a>
+            <button class="menu" id="menu" aria-expanded="false" aria-controls="mainNav" aria-label="Menu"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+          </div>
+  </div></header>
+  <div class="announce" id="notice" role="status" hidden></div>
+  <main id="conteudo">
+    <div id="feedback" class="wrap feedback" role="status" hidden></div>
+    <section class="access" id="access">
+      <canvas class="landscape" aria-hidden="true"></canvas>
+      <div class="wrap">
+        <form method="post" class="card" id="authForm">
+          <span class="eyebrow">Área do cliente</span>
+          <h1 id="authTitle">Entre na sua conta</h1>
+          <label>Usuário<input id="username" required pattern="[A-Za-z0-9_]{3,32}" maxlength="32" autocomplete="username" autocapitalize="none" spellcheck="false" aria-describedby="usernameHint"></label>
+          <small id="usernameHint">Use de 3 a 32 letras sem acento, números ou sublinhado (_).</small>
+          <label>Senha<input id="password" type="password" required maxlength="128" autocomplete="current-password" aria-describedby="passwordHint"></label>
+          <small id="passwordHint">Para criar uma conta, use pelo menos 12 caracteres.</small>
+          <label class="option" id="agreement" hidden><input type="checkbox" id="agree">
+            <span>Li e aceito os <a target="_blank" rel="noopener" href="/termos#uso">termos de uso</a> e li o <a target="_blank" rel="noopener" href="/termos#privacidade">aviso de privacidade</a>.</span></label>
+          <p class="error" role="alert"></p>
+          <button id="authGo" class="primary">Entrar</button>
+          <button id="toggle" type="button" class="text-link">Criar uma conta</button>
+        </form>
+      </div>
+    </section>
+    <div class="wrap dashboard" id="workspace" hidden>
+      <nav class="tabs" aria-label="Área do cliente">
+        <a href="#inicio"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg> Visão geral</a>
+        <a href="#arquivos"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 18V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18"/></svg> Arquivos</a>
+        <a href="#pedidos"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 5h20v14H2zM2 10h20M6 15h3"/></svg> Meus pedidos</a>
+      </nav>
+      <section id="inicio">
+        <h1 id="welcome" tabindex="-1">Meu espaço</h1>
+        <div class="columns">
+          <article class="card"><span class="eyebrow">Plano Essencial</span>
+            <h2 id="planStatus"></h2><p id="expiry"></p>
+            <p><strong data-price></strong> por 7 dias · Compra avulsa</p>
+            <button id="buy" class="primary">Ver plano</button><small data-sale></small>
+          </article>
+          <article class="card"><span class="eyebrow">Armazenamento</span>
+            <h2 id="fileCount"></h2><p id="accountInfo"></p>
+            <progress id="usage" aria-label="Armazenamento de scripts" max="100" value="0"></progress>
+            <a class="button secondary" href="#arquivos">Abrir arquivos <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
+          </article>
+        </div>
+      </section>
+      <section id="arquivos" hidden>
+        <div class="row"><h1 tabindex="-1">Meus arquivos</h1>
+          <div class="actions"><button class="primary" id="new"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg> Novo script</button><button id="upload"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 16V3M6 9l6-6 6 6M3 16v3a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3"/></svg> Importar .py</button><input id="pick" type="file" accept=".py" hidden></div>
+        </div>
+        <label class="search">Buscar arquivo<input id="query" type="search" placeholder="Buscar por nome" maxlength="93"></label>
+        <div class="card list" id="fileList"></div>
+      </section>
+      <section id="pedidos" hidden>
+        <div class="row"><h1 tabindex="-1">Meus pedidos</h1><button id="refresh"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 6v5h-5M4 18v-5h5M5 8a8 8 0 0 1 15 3M4 13a8 8 0 0 0 15 3"/></svg> Atualizar</button></div>
+        <div id="orderList"></div>
+      </section>
+    </div>
+    <dialog id="checkout" aria-labelledby="checkoutTitle">
+      <button class="close" data-close aria-label="Fechar"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></svg></button>
+      <form method="post" id="purchaseForm">
+        <span class="eyebrow">Resumo da compra</span>
+        <h2 id="checkoutTitle">Plano Essencial</h2>
+        <p>7 dias de edição e armazenamento · 100 MiB · Até 1.000 scripts de 128 KiB cada. Execução de bots e IA fora do plano.</p>
+        <p>Ativação após confirmação. Mercado Pago com validação automática ou Pix manual em até um dia útil, conforme disponibilidade. Sem renovação automática.</p>
+        <h3>Total <span id="total"></span></h3>
+        <p class="identity" id="seller"></p>
+        <fieldset id="methods"><legend>Pagamento</legend></fieldset>
+        <label class="option" id="consent"><input type="checkbox" id="accept" required>
+          <span>Aceito os <a href="/termos#compra" target="_blank" rel="noopener">termos de compra</a>. Posso exercer meu direito de arrependimento em sete dias.</span></label>
+        <p class="error" role="alert"></p>
+        <div class="actions"><button class="primary" id="place">Confirmar pedido</button><button type="button" data-close>Voltar</button></div>
+      </form>
+    </dialog>
+    <dialog id="editor" aria-labelledby="editorTitle"><form method="post" id="editorForm">
+      <button class="close" type="button" data-close aria-label="Fechar"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></svg></button>
+      <span class="eyebrow">Editor Python</span>
+      <h2 id="editorTitle">Script</h2>
+      <label>Nome do arquivo<input id="filename" maxlength="93" required spellcheck="false" autocapitalize="none" placeholder="main.py"></label>
+      <label>Código<textarea id="code" rows="12" autocapitalize="none" spellcheck="false"></textarea></label>
+      <small id="size"></small><p class="error" role="alert"></p>
+      <div class="actions"><button class="primary">Salvar arquivo</button><button type="button" data-close>Fechar</button></div>
+    </form></dialog>
+</main>
+  <footer>
+    <div class="wrap footer-links">
+      <div><a class="brand" href="/" aria-label="Vereda, início"><img width="39" height="36" alt="" src="/marca.svg">Vereda</a><p>Goiânia, Goiás · Brasil</p></div>
+      <div><strong>Plataforma</strong><a href="/#recursos">Recursos</a><a href="/#plano">Plano Essencial</a><a href="/cliente">Área do cliente</a></div>
+      <div><strong>Vereda</strong><a href="/sobre">Sobre nós</a><a href="/sobre#manutencao">Manutenção</a><button class="text-link" data-donate><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21 3.4 12.5a5.9 5.9 0 0 1 8.6-8 5.9 5.9 0 0 1 8.6 8Z"/></svg> Apoiar o projeto</button></div>
+      <div><strong>Informações</strong><a href="/termos#uso">Termos de uso</a><a href="/termos#compra">Compras e cancelamento</a><a href="/termos#privacidade">Privacidade</a><a href="/sobre#contato">Atendimento</a></div>
+    </div>
+    <div class="wrap bottom"><span>© 2026 Vereda</span><a href="/admin"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3M12 14v3"/></svg> Administração</a></div>
+  </footer>
+  <dialog id="donate" aria-labelledby="donateTitle">
+    <button class="close" data-close aria-label="Fechar"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></svg></button>
+    <span class="tile"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21 3.4 12.5a5.9 5.9 0 0 1 8.6-8 5.9 5.9 0 0 1 8.6 8Z"/></svg></span>
+    <h2 id="donateTitle">Apoie a Vereda</h2>
+    <p>Nosso lema é “pelo desenvolvimento demais sistemas e mais tecnologias para o Brasil, Goiás e Goiânia”.</p>
+    <p>A doação é opcional. Escolha o valor no seu banco. O apoio não ativa nem renova o plano.</p>
+    <div id="giftDetails" hidden>
+      <p>Confira o titular antes de transferir por Pix.</p>
+      <strong id="giftRecipient"></strong><code id="giftKey"></code>
+      <button class="primary" id="copyGift"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 8h12v13H8zM15 5V3H3v12h2"/></svg> Copiar chave Pix</button>
+    </div>
+    <p id="giftFeedback" role="status"></p>
+  </dialog>
+</body>
+</html>

@@ -30,12 +30,12 @@ def request(path, payload=None):
     except (HTTPError, URLError, TimeoutError, ValueError) as exc:
         raise OSError("Mercado Pago indisponível") from exc
 
-def checkout(order):
-    back = SITE + "/cliente.html#pedidos"
+def checkout(order, amount):
+    back = SITE + "/cliente#pedidos"
     pref = request("/checkout/preferences", {
-        "items":[{"id":"phonehost-semana","title":"PhoneHost Básico · 7 dias",
-                  "currency_id":"BRL","unit_price":5,"quantity":1}],
-        "external_reference":"phonehost-"+order,
+        "items":[{"id":"vereda-semana","title":"Vereda · Plano Essencial · 7 dias",
+                  "currency_id":"BRL","unit_price":amount / 100,"quantity":1}],
+        "external_reference":"vereda-"+order,
         "back_urls":{"success":back,"pending":back,"failure":back},
         "auto_return":"approved",
     })
@@ -59,15 +59,15 @@ def signed_id(env):
 def reconcile(c, pid, week):
     payment = request("/v1/payments/"+pid)
     ref = payment.get("external_reference") or ""
-    if not (re.fullmatch(r"phonehost-[0-9a-f]{16}",ref) and str(payment.get("id"))==pid
+    if not (re.fullmatch(r"(?:phonehost|vereda)-[0-9a-f]{16}",ref) and str(payment.get("id"))==pid
             and payment.get("live_mode") is (not TEST) and str(payment.get("collector_id"))==SELLER
-            and payment.get("currency_id")=="BRL" and payment.get("transaction_amount")==5
+            and payment.get("currency_id")=="BRL"
             and payment.get("status")=="approved" and not payment.get("transaction_amount_refunded")):
         return
-    oid = ref.removeprefix("phonehost-")
+    oid = ref.split("-", 1)[1]
     c.execute("BEGIN IMMEDIATE")
-    row = c.execute("SELECT o.uid,o.paid FROM orders o JOIN mp_orders m ON m.id=o.id WHERE o.id=?", (oid,)).fetchone()
-    if row and row["paid"] is None:
+    row = c.execute("SELECT o.uid,o.paid,o.amount FROM orders o JOIN mp_orders m ON m.id=o.id WHERE o.id=?", (oid,)).fetchone()
+    if row and row["paid"] is None and payment.get("transaction_amount") == Decimal(row["amount"]) / 100:
         now = int(time.time())
         c.execute("UPDATE orders SET paid=?,reference=? WHERE id=?",(now,"mp:"+pid,oid))
         c.execute("UPDATE users SET expires=max(expires,?)+? WHERE id=?",(now,week,row["uid"]))
