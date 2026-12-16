@@ -1,16 +1,33 @@
 'use strict';
+const termsVersion = document.querySelector('meta[name=terms-version]').content;
 let user = null;
+let supportId;
+let supportRequest;
+let sessionTimer;
+let validUntil;
+const sessionChannel = 'BroadcastChannel' in window ? new BroadcastChannel('vereda-client') : null;
 let pendingSync;
 let editing;
+let draft;
 let offer;
 let registering = false;
 let buying = location.hash === '#comprar';
 let session = 0;
 const isActive = () => user && user.expires > Date.now() / 1000;
 
-function clientRequest(action, data = {}) {
+async function clientRequest(action, data = {}) {
   if (!user) throw Error('Entre novamente para continuar.');
-  return api(action, {...data, account:user.login});
+  const current = session;
+  try {
+    const response = await api(action, {...data, account:user.login});
+    if (session !== current) throw Error('A sessão mudou. Atualize a página.');
+    return response;
+  } catch (error) {
+    if (error.status === 401 && session === current && action !== 'state') {
+      expireSession();
+    }
+    throw error;
+  }
 }
 
 function selectPage() {
@@ -27,12 +44,17 @@ function selectPage() {
     byId('authForm').querySelector('.error').textContent = '';
     return;
   }
-  const page = ['arquivos','pedidos'].includes(hash) ? hash : 'inicio';
-  for (const key of ['inicio','arquivos','pedidos']) byId(key).hidden = key !== page;
+  const page = ['arquivos','pedidos','suporte'].includes(hash) ? hash : 'inicio';
+  for (const key of ['inicio','arquivos','pedidos','suporte']) byId(key).hidden = key !== page;
   document.querySelectorAll('.tabs a').forEach(link => {
     if (link.hash === '#' + page) link.setAttribute('aria-current','page');
     else link.removeAttribute('aria-current');
   });
+  if (page === 'suporte') loadTickets().catch(error => feedback(error.message));
+  else {
+    supportRequest = null;
+    byId('tickets').replaceChildren();
+  }
   if (buying || hash === 'comprar') {
     buying = false;
     history.replaceState(null,'','#inicio');
@@ -40,12 +62,34 @@ function selectPage() {
   }
 }
 
+function expireSession() {
+  if (!user) return;
+  signedIn(null);
+  feedback(draft ? 'Sessão encerrada. Entre na mesma conta nesta aba para recuperar seu rascunho.' : 'Sessão encerrada. Entre novamente para continuar.');
+}
+
+function setExpiry(seconds) {
+  clearTimeout(sessionTimer);
+  validUntil = Date.now() + seconds * 1000;
+  sessionTimer = setTimeout(expireSession, seconds * 1000);
+}
+
 function signedIn(account) {
   if (account && !account.shop) {
     throw Error('Estamos atualizando a área do cliente. Tente entrar novamente em instantes.');
   }
   session++;
+  clearTimeout(sessionTimer);
+  supportRequest = null;
   pendingSync = null;
+  if (!account && user && byId('editor').open) {
+    const name = byId('filename').value;
+    const body = byId('code').value;
+    if (editing && (name !== editing.name || body !== editing.body || !editing.id && body)) {
+      draft = {owner:user.login, original:editing, name, body};
+    }
+    byId('editor').close();
+  }
   user = account;
   byId('access').hidden = !!user;
   byId('workspace').hidden = byId('account').hidden = !user;
@@ -53,20 +97,31 @@ function signedIn(account) {
   byId('password').value = '';
   byId('agree').checked = false;
   byId('query').value = '';
+  byId('supportForm').reset();
+  supportId = null;
   feedback('');
   if (user) {
+    setExpiry(account.sessionSeconds ?? 86400);
     if (['#cadastro','#entrar'].includes(location.hash)) history.replaceState(null,'','#inicio');
     render();
+    if (draft?.owner === user.login) {
+      const original = draft.original;
+      openEditor(original.id, original.name, original.body, original.revision);
+      byId('filename').value = draft.name;
+      byId('code').value = draft.body;
+      updateSize();
+    }
+    draft = null;
   } else {
     byId('authForm').reset();
-    for (const key of ['fileList','orderList','welcome','expiry','accountInfo','fileCount','planStatus']) {
+    for (const key of ['fileList','orderList','tickets','welcome','expiry','accountInfo','fileCount','planStatus']) {
       byId(key).replaceChildren();
     }
     byId('usage').value = 0;
     byId('usage').removeAttribute('aria-valuetext');
     byId('checkout').close();
     byId('purchaseForm').reset();
-    if (!byId('editor').open) clearEditor();
+    clearEditor();
   }
   selectPage();
 }
@@ -86,11 +141,12 @@ async function sync() {
     }
     const confirmed = data.orders.some(order => order.paid && account.orders.some(prior => prior.id === order.id && !prior.paid));
     user = data;
+    setExpiry(data.sessionSeconds ?? 86400);
     render();
     if (confirmed) feedback('Pagamento confirmado. Consulte a validade do plano na visão geral.');
   } catch (error) {
     if (pendingSync !== request || user !== account) return;
-    if (error.status === 401) signedIn(null);
+    if (error.status === 401) expireSession();
     throw error;
   } finally {
     if (pendingSync === request) pendingSync = null;
@@ -177,6 +233,8 @@ function openEditor(id, name, body, revision) {
 function clearEditor() {
   editing = null;
   byId('editorForm').reset();
+  byId('code').readOnly = byId('filename').readOnly = false;
+  byId('size').textContent = '';
 }
 function updateSize() {
   byId('size').textContent = formatSize(new Blob([byId('code').value]).size) + ' de 128 KiB';
@@ -185,22 +243,23 @@ byId('editor').addEventListener('cancel', event => {
   const changed = editing.name !== byId('filename').value || editing.body !== byId('code').value;
   if (editing.saving || (changed && !confirm('Descartar as alterações deste script?'))) event.preventDefault();
 });
-byId('editor').onclose = clearEditor;
+byId('editor').onclose = () => { if (!byId('editor').open) clearEditor(); };
 byId('editorForm').onsubmit = handle(async () => {
   if (!user || session !== editing.session) throw Error('A sessão mudou. Copie o código antes de fechar.');
   const filename = byId('filename');
   const code = byId('code');
+  const savedEditor = editing;
   editing.saving = filename.readOnly = code.readOnly = true;
   try {
     await clientRequest('save', {id:editing.id, revision:editing.revision, name:filename.value.trim(), body:code.value});
   } catch (error) {
     if (error.status === 401) {
-      signedIn(null);
-      throw Error('Sessão expirada. Copie seu código antes de fechar e entrar novamente.');
+      throw Error('Sessão expirada. Entre na mesma conta nesta aba para continuar.');
     }
     throw error;
   } finally {
-    editing.saving = filename.readOnly = code.readOnly = false;
+    savedEditor.saving = false;
+    if (editing === savedEditor) filename.readOnly = code.readOnly = false;
   }
   byId('editor').close();
   await sync();
@@ -228,6 +287,7 @@ async function openCheckout() {
   const current = session;
   const fresh = await api('shop');
   if (current !== session) return;
+  if (fresh.terms !== termsVersion) throw Error('Recarregue a página para consultar os termos atualizados.');
   offer = fresh;
   displayOffer(offer);
   byId('purchaseForm').reset();
@@ -258,7 +318,7 @@ byId('buy').onclick = handle(openCheckout);
 byId('purchaseForm').onsubmit = handle(async () => {
   const result = await clientRequest('buy', {
     revision:offer.revision, amount:offer.price,
-    accepted:byId('accept').checked, method:new FormData(byId('purchaseForm')).get('method')
+    terms:termsVersion, accepted:byId('accept').checked, method:new FormData(byId('purchaseForm')).get('method')
   });
   if (result.checkout) {
     location.assign(result.checkout);
@@ -271,7 +331,7 @@ byId('purchaseForm').onsubmit = handle(async () => {
   feedback('Pedido recebido. Confira o valor e o titular antes de pagar.');
 });
 
-function receipt(order) {
+async function receipt(order) {
   const contract = order.contract ? JSON.parse(order.contract) : null;
   const content = [
     'Vereda · Pedido ' + order.id, 'Cliente ' + user.login, when(order.created),
@@ -283,6 +343,11 @@ function receipt(order) {
     contract ? sellerText(contract) : '', contract?.maintenance || '',
     contract ? 'Termos ' + contract.version : '', location.origin + '/termos'
   ];
+  if (contract) {
+    const document = await clientRequest('contract', {id:order.id});
+    if (contract.accepted) content.push('Aceite em ' + when(contract.accepted) + ' (horário de Brasília)');
+    content.push('SHA-256 do texto contratual em UTF-8 · ' + document.digest, '', document.body);
+  }
   download('vereda-' + order.id + '.txt',content.join('\n'));
 }
 function renderOrders() {
@@ -295,20 +360,21 @@ function renderOrders() {
     box.append(element('span', order.paid ? 'Pagamento confirmado' : order.closed ? 'Pedido encerrado' : 'Pagamento pendente', 'eyebrow'),
       element('h2','Essencial · ' + money(order.amount)),
       element('p','Pedido ' + order.id + ' · ' + when(order.created) + (order.mp ? ' · Mercado Pago' : ' · Pix manual')));
-    if (order.paid) box.append(element('p','Pago em ' + when(order.paid)));
-    else if (!order.requested && order.mp) {
+    if (order.review) box.append(element('p','Pagamento em conferência. Aguarde o atendimento antes de pagar novamente.'));
+    else if (order.paid) box.append(element('p','Pago em ' + when(order.paid)));
+    else if (!order.closed && !order.requested && order.mp) {
       actions.append(actionButton('Pagar no Mercado Pago', async () => {
-        const link = order.checkout || (await clientRequest('buy', {id:order.id})).checkout;
+        const link = (await clientRequest('buy', {id:order.id})).checkout;
         if (link) location.assign(link);
       }));
-    } else if (!order.requested && order.pix_key) {
+    } else if (!order.closed && !order.requested && order.pix_key) {
       box.append(element('p','Confira o titular ' + order.pix_owner + ' no banco. Informe o número do pedido ao atendimento para identificar o Pix.'), element('code',order.pix_key));
       actions.append(actionButton('Copiar chave', async () => {
         await navigator.clipboard.writeText(order.pix_key);
         feedback('Chave Pix copiada.');
       }));
     }
-    actions.append(actionButton('Baixar resumo', () => receipt(order)));
+    actions.append(actionButton(order.contract ? 'Baixar contrato' : 'Baixar resumo', () => receipt(order)));
     if (order.requested) {
       box.append(element('p','Solicitação de cancelamento recebida em ' + when(order.requested) + '. Protocolo ' + order.id + '.'));
       if (order.response) box.append(element('p','Resposta da equipe em ' + when(order.answered) + ' · ' + order.response));
@@ -318,8 +384,8 @@ function renderOrders() {
         await clientRequest('cancel', {id:order.id,request:true});
         await sync();
       }));
-      if (!order.paid && !order.mp) actions.append(actionButton('Excluir pedido não pago',async () => {
-        if (!confirm('Excluir este pedido? Prossiga apenas se ainda não pagou.')) return;
+      if (!order.paid && !order.closed && !order.mp) actions.append(actionButton('Encerrar pedido não pago',async () => {
+        if (!confirm('Encerrar este pedido e manter o histórico? Prossiga apenas se ainda não pagou.')) return;
         await clientRequest('cancel',{id:order.id});
         await sync();
       }));
@@ -333,15 +399,58 @@ byId('account').onclick = handle(async () => {
   try { await clientRequest('logout'); } catch (error) { if (error.status !== 401) throw error; }
   history.replaceState(null,'','#entrar');
   signedIn(null);
+  sessionChannel?.postMessage('session-ended');
   feedback('Você saiu da conta.');
 });
 byId('toggle').onclick = () => location.hash = registering ? 'entrar' : 'cadastro';
 byId('authForm').onsubmit = handle(async () => {
   const account = await api(registering ? 'register' : 'login', {
-    login:byId('username').value, password:byId('password').value
+    login:byId('username').value, password:byId('password').value,
+    ...(registering ? {accepted:byId('agree').checked, terms:termsVersion} : {})
   });
   signedIn(account);
+  sessionChannel?.postMessage('session-ended');
 });
+if (sessionChannel) sessionChannel.onmessage = expireSession;
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && user && Date.now() >= validUntil) expireSession();
+});
+window.addEventListener('pageshow', event => {
+  if (event.persisted && user) sync().catch(expireSession);
+});
+async function loadTickets() {
+  const request = clientRequest('tickets');
+  supportRequest = request;
+  const data = await request;
+  if (request !== supportRequest || !user || location.hash !== '#suporte') return;
+  const list = byId('tickets');
+  list.replaceChildren();
+  for (const ticket of data.tickets) {
+    const card = element('article', undefined, 'card order');
+    card.append(element('h3', ticket.topic), element('small','Protocolo ' + ticket.id),
+      element('p','Recebido em ' + when(ticket.created)), element('p',ticket.message));
+    if (ticket.answered) card.append(element('strong','Resposta em ' + when(ticket.answered)),element('p',ticket.response));
+    list.append(card);
+  }
+  if (!list.childElementCount) list.append(element('p','Nenhuma solicitação registrada.'));
+}
+byId('supportForm').onsubmit = handle(async () => {
+  const field = byId('supportMessage');
+  const topic = byId('topic');
+  if (!supportId) supportId = crypto.randomUUID().replaceAll('-', '');
+  field.readOnly = topic.disabled = true;
+  try {
+    const ticket = await clientRequest('support', {id:supportId, topic:topic.value, message:field.value});
+    field.value = '';
+    supportId = null;
+    feedback('Solicitação recebida. Protocolo ' + ticket.id);
+    if (location.hash === '#suporte') await loadTickets();
+  } finally {
+    field.readOnly = topic.disabled = false;
+  }
+});
+byId('supportForm').oninput = () => { supportId = null; };
+byId('reloadSupport').onclick = handle(loadTickets);
 byId('refresh').onclick = handle(sync);
 window.addEventListener('hashchange', () => {
   feedback('');
@@ -358,7 +467,7 @@ api('state').then(data => {
 });
 setInterval(() => {
   if (user && !pendingSync && !document.hidden && location.hash === '#pedidos' &&
-      user.orders.some(order => order.mp && !order.paid && !order.requested)) {
+      user.orders.some(order => order.mp && !order.review && !order.closed && !order.paid && !order.requested)) {
     sync().catch(error => feedback(error.message));
   }
 }, 15000);

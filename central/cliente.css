@@ -69,3 +69,16 @@ dialog .actions { margin-top:20px }
   .tabs { font-size:13px; gap:12px }
   .list { padding-inline:12px }
 }
+
+.admin .savebar label { margin:0; width:min(100%,330px) }
+.admin .savebar { align-items:flex-end }
+.admin .savebar input { min-height:46px; padding-block:8px }
+#suporte .columns { align-items:start }
+#suporte .order p { white-space:pre-wrap }
+#paymentReviews .order { border-color:#997044 }
+@media(max-width:760px) {
+  .admin .savebar { position:static }
+  .admin .savebar button { margin-top:14px }
+  .tabs { gap:12px 18px }
+  .tabs a { padding-block:8px }
+}

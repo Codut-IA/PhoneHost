@@ -6,6 +6,7 @@
   <title>Área do cliente — Vereda</title>
   <meta name="description" content="Gerencie seus scripts Python, planos e pedidos.">
   <meta name="theme-color" content="#090911">
+  <meta name="terms-version" content="1.1">
   <meta name="robots" content="noindex">
   <link rel="icon" href="/marca.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/style.css">
@@ -45,7 +46,7 @@
           <label>Senha<input id="password" type="password" required maxlength="128" autocomplete="current-password" aria-describedby="passwordHint"></label>
           <small id="passwordHint">Para criar uma conta, use pelo menos 12 caracteres.</small>
           <label class="option" id="agreement" hidden><input type="checkbox" id="agree">
-            <span>Li e aceito os <a target="_blank" rel="noopener" href="/termos#uso">termos de uso</a> e li o <a target="_blank" rel="noopener" href="/termos#privacidade">aviso de privacidade</a>.</span></label>
+            <span>Li e aceito os <a target="_blank" rel="noopener" href="/termos#uso">termos de uso (versão 1.1)</a> e li o <a target="_blank" rel="noopener" href="/termos#privacidade">aviso de privacidade</a>.</span></label>
           <p class="error" role="alert"></p>
           <button id="authGo" class="primary">Entrar</button>
           <button id="toggle" type="button" class="text-link">Criar uma conta</button>
@@ -57,6 +58,7 @@
         <a href="#inicio"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg> Visão geral</a>
         <a href="#arquivos"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 18V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18"/></svg> Arquivos</a>
         <a href="#pedidos"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 5h20v14H2zM2 10h20M6 15h3"/></svg> Meus pedidos</a>
+        <a href="#suporte">Atendimento</a>
       </nav>
       <section id="inicio">
         <h1 id="welcome" tabindex="-1">Meu espaço</h1>
@@ -84,6 +86,21 @@
         <div class="row"><h1 tabindex="-1">Meus pedidos</h1><button id="refresh"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 6v5h-5M4 18v-5h5M5 8a8 8 0 0 1 15 3M4 13a8 8 0 0 0 15 3"/></svg> Atualizar</button></div>
         <div id="orderList"></div>
       </section>
+      <section id="suporte" hidden>
+        <div class="row"><h1 tabindex="-1">Atendimento</h1><button id="reloadSupport">Atualizar</button></div>
+        <div class="columns">
+          <form class="card" id="supportForm" method="post">
+            <h2>Abrir solicitação</h2>
+            <p>Para desistir de uma compra, use <a href="#pedidos">Meus pedidos</a>. Também atendemos pelo <a href="/sobre#contato">e-mail de suporte</a>.</p>
+            <label>Assunto<select id="topic"><option>Privacidade</option><option>Conta e acesso</option><option>Compra e pagamento</option><option>Reclamação</option></select></label>
+            <label>Mensagem<textarea id="supportMessage" required rows="5" maxlength="1000" aria-describedby="supportHint"></textarea></label>
+            <small id="supportHint">Descreva seu pedido sem incluir senhas, chaves, dados bancários ou documentos pessoais.</small>
+            <p class="error" role="alert"></p>
+            <div class="actions"><button class="primary">Enviar solicitação</button></div>
+          </form>
+          <div><h2>Meus protocolos</h2><div id="tickets"></div></div>
+        </div>
+      </section>
     </div>
     <dialog id="checkout" aria-labelledby="checkoutTitle">
       <button class="close" data-close aria-label="Fechar"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></svg></button>
@@ -96,7 +113,7 @@
         <p class="identity" id="seller"></p>
         <fieldset id="methods"><legend>Pagamento</legend></fieldset>
         <label class="option" id="consent"><input type="checkbox" id="accept" required>
-          <span>Aceito os <a href="/termos#compra" target="_blank" rel="noopener">termos de compra</a>. Posso exercer meu direito de arrependimento em sete dias.</span></label>
+          <span>Aceito os <a href="/termos#compra" target="_blank" rel="noopener">termos de compra (versão 1.1)</a>. Posso exercer meu direito de arrependimento em sete dias.</span></label>
         <p class="error" role="alert"></p>
         <div class="actions"><button class="primary" id="place">Confirmar pedido</button><button type="button" data-close>Voltar</button></div>
       </form>

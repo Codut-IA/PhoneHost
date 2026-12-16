@@ -33,7 +33,7 @@
         <div class="row"><h1>Administração</h1><button id="logout">Sair <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M10 4H4v16h6M9 12h12m-5-5 5 5-5 5"/></svg></button></div>
         <p id="summary"></p>
         <nav class="tabs" aria-label="Administração">
-          <a href="#loja">Loja</a><a href="#vendas">Pedidos</a><a href="#atendimento">Cancelamentos</a>
+          <a href="#loja">Loja</a><a href="#vendas">Pedidos</a><a href="#atendimento">Cancelamentos</a><a href="#suporte">Atendimento</a>
         </nav>
         <form method="post" id="loja">
           <div class="columns">
@@ -68,11 +68,16 @@
               <small>Apague o aviso e salve para retirá-lo do ar.</small>
             </section>
           </div>
-          <div class="savebar"><p class="error" role="alert"></p><button class="primary">Salvar alterações</button></div>
+          <div class="savebar"><label>Confirme a chave de administração<input type="password" id="saveKey" required autocomplete="off" maxlength="160"></label><p class="error" role="alert"></p><button class="primary">Salvar alterações</button></div>
         </form>
-        <section id="vendas" hidden><div class="row"><h2>Pedidos</h2><button data-refresh>Atualizar</button></div><div id="salesList"></div></section>
+        <section id="vendas" hidden><div class="row"><h2>Pedidos</h2><button data-refresh>Atualizar</button></div><div id="paymentReviews"></div><div id="salesList"></div></section>
         <section id="atendimento" hidden><div class="row"><h2>Cancelamentos</h2><button data-refresh>Atualizar</button></div>
           <p>Confira o pagamento e faça o estorno pelo banco ou Mercado Pago. A resposta registra o atendimento e fica visível no pedido do cliente.</p><div id="supportList"></div>
+        </section>
+        <section id="suporte" hidden>
+          <div class="row"><h2>Atendimento</h2><button data-refresh>Atualizar</button></div>
+          <p>Confira a identidade do solicitante antes de enviar dados. Não inclua senhas, códigos de acesso ou dados bancários.</p>
+          <div id="ticketList"></div>
         </section>
       </div>
     </div>
@@ -81,6 +86,7 @@
         <h2 id="reviewTitle"></h2>
         <p id="orderInfo"></p>
         <label id="reviewLabel"><span></span><input id="reply" required></label>
+        <label>Confirme a chave de administração<input type="password" id="reviewKey" autocomplete="off" required maxlength="160"></label>
         <p class="error" role="alert"></p>
         <div class="actions"><button class="primary" id="reviewSubmit">Confirmar</button><button type="button" data-close>Voltar</button></div>
       </form>

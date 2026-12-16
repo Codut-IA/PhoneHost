@@ -5,8 +5,10 @@ export async function onRequest({request, env}) {
   if (request.method !== 'POST') return fail(405,'Use POST.');
   if (!webhook && (request.headers.get('Origin') !== url.origin || request.headers.get('X-PhoneHost') !== 'client'))
     return fail(403,'Origem inválida.');
-  if (!/^\/api\/(mp-webhook|shop|admin\/(?:login|state|save|confirm|answer|checkout|logout)|state|login|register|logout|buy|cancel|read|delete|save)$/.test(url.pathname))
+  if (!/^\/api\/(mp-webhook|shop|tickets|support|contract|admin\/(?:login|state|save|confirm|answer|respond|resolve|checkout|logout)|state|login|register|logout|buy|cancel|read|delete|save)$/.test(url.pathname))
     return fail(404,'Rota desconhecida.');
+  if (!webhook && request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json')
+    return fail(415,'Use o formato JSON.');
   const admin = url.pathname.startsWith('/api/admin/');
   const cookieName = admin ? 'vereda_admin' : 'ph_client';
   let upstream;
@@ -23,16 +25,27 @@ export async function onRequest({request, env}) {
     if (session) headers.set('Cookie',session);
   }
   try {
-    const resp = await fetch(upstream.origin+url.pathname+url.search,{
+    const resp = await fetch(upstream.origin+url.pathname+(webhook ? url.search : ''),{
       method:'POST',headers,body:request.body,redirect:'manual'
     });
     if (url.pathname === '/api/state' && resp.status === 404) {
       return fail(502,'Não foi possível consultar a conta. Tente novamente em instantes.');
     }
     if (!resp.headers.get('content-type')?.includes('application/json')) return fail(503,'Serviço temporariamente indisponível.');
-    const out = new Headers({'Content-Type':'application/json','Cache-Control':'no-store'});
+    const out = new Headers({'Content-Type':'application/json','Cache-Control':'no-store',
+      'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'});
     const cookie=resp.headers.get('set-cookie');
-    if (!webhook && cookie?.startsWith(cookieName+'=')) out.set('Set-Cookie',/;\s*Secure\b/i.test(cookie)?cookie:cookie+'; Secure');
+    const authAction = url.pathname.split('/').pop();
+    if (resp.ok && !webhook && ['login','register','logout'].includes(authAction) && cookie?.startsWith(cookieName+'=')) {
+      const value = cookie.split(';')[0].slice(cookieName.length+1);
+      const logout = authAction === 'logout';
+      if (logout || /^[\w-]{32,128}$/.test(value)) {
+        const path = admin ? '/api/admin' : '/';
+        const age = logout ? 0 : admin ? 1800 : 86400;
+        out.set('Set-Cookie',cookieName+'='+(logout ? '' : value)+'; Path='+path+
+          '; HttpOnly; SameSite=Strict; Secure; Max-Age='+age);
+      }
+    }
     return new Response(resp.body,{status:resp.status,headers:out});
   } catch {return fail(503,'Falha na conexão. Tente novamente em instantes.');}
 }

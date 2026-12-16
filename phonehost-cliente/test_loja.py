@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import loja
+import termos
 import mercadopago_ph as mp
 import servidor as app
 
@@ -33,6 +34,7 @@ class ShopTests(unittest.TestCase):
                 c.execute("INSERT INTO sessions VALUES(?,?,4102444800)", (app.token_hash(str(index)),index))
         self.customer = "ph_client=1"
         self.other = "ph_client=2"
+        self.admin_key = key
         self.config = self.call("admin/login", {"key":key})["settings"]
         self.manager = self.cookie
         self.config.update(price=635, manual=True, pix="vendas@example.test", recipient="Teste",
@@ -41,6 +43,8 @@ class ShopTests(unittest.TestCase):
                            giftRecipient="Apoio")
 
     def call(self, action, data=None, cookie="", status=200):
+        if action in ("admin/save", "admin/confirm", "admin/answer", "admin/respond", "admin/resolve"):
+            data = {"key": self.admin_key, **(data or {})}
         body = json.dumps(data or {}).encode()
         env = {"REQUEST_METHOD":"POST", "HTTP_HOST":f"localhost:{app.PORT}",
                "HTTP_ORIGIN":f"http://localhost:{app.PORT}", "HTTP_X_PHONEHOST":"client",
@@ -57,7 +61,7 @@ class ShopTests(unittest.TestCase):
         self.config.update(changes)
         self.config = self.call("admin/save",self.config,self.manager)["settings"]
         return dict(amount=self.config["price"], revision=self.config["revision"],
-                    accepted=True, method="manual")
+                    accepted=True, terms=termos.VERSION, method="manual")
 
     def test_permissions_and_donation(self):
         self.call("admin/state",cookie=self.customer,status=401)
@@ -143,3 +147,67 @@ class ShopTests(unittest.TestCase):
                 loja.setup(c,"chave","Pessoa")
             row = c.execute("SELECT * FROM orders").fetchone()
             self.assertEqual((row["id"],row["created"],row["amount"],row["pix_key"]),("old",123,500,"chave"))
+
+    def test_registration_and_contract(self):
+        account = dict(login="exemplo", password="senha-de-teste")
+        self.call("register", account, status=400)
+        self.call("register", dict(account, accepted=True, terms="antiga"), status=409)
+        self.call("register", dict(account, accepted=True, terms=termos.VERSION))
+        with closing(app.db()) as c:
+            saved = c.execute("SELECT version FROM account_acceptance").fetchall()
+            self.assertEqual([r[0] for r in saved], [termos.VERSION])
+        data = self.save()
+        self.call("buy",dict(data, terms="1.0"),self.customer,409)
+        oid = self.call("buy",data,self.customer)["id"]
+        doc = self.call("contract",dict(id=oid),self.customer)
+        self.assertIn("Direito de arrependimento",doc["body"])
+        self.assertEqual(loja.token_hash(doc["body"]),doc["digest"])
+        self.call("contract",dict(id=oid),self.other,404)
+        self.call("cancel",dict(id=oid),self.customer)
+        state = self.call("state",cookie=self.customer)
+        self.assertTrue(state["orders"][0]["closed"])
+        self.assertIsNone(state["orders"][0]["pix_key"])
+        self.assertEqual(self.call("contract",dict(id=oid),self.customer),doc)
+        self.call("admin/confirm",dict(id=oid,reference="banco-9"),self.manager,409)
+        self.assertNotEqual(self.call("buy",data,self.customer)["id"],oid)
+
+    def test_fresh_key_and_private_tickets(self):
+        self.call("admin/save",dict(self.config,key=""),self.manager,403)
+        self.assertFalse(self.call("shop")["manual"])
+        offer = self.save()
+        oid = self.call("buy",offer,self.customer)["id"]
+        self.call("admin/confirm",dict(id=oid,reference="ref-123",key=""),self.manager,403)
+        self.assertEqual(self.call("state",cookie=self.customer)["expires"],0)
+        ticket = dict(topic="Privacidade",message="Quero uma cópia dos meus dados.",id="1"*32)
+        for _ in range(2):
+            self.assertEqual(self.call("support",ticket,self.customer)["id"],ticket["id"])
+        self.assertNotIn("tickets",self.call("state",cookie=self.customer))
+        self.assertEqual(self.call("tickets",cookie=self.other)["tickets"],[])
+        self.assertEqual(len(self.call("admin/state",cookie=self.manager)["tickets"]),1)
+        answer = dict(id=ticket["id"],response="Recebido.")
+        self.call("admin/respond",answer,self.manager)
+        self.call("admin/respond",answer,self.manager,409)
+        self.assertEqual(self.call("tickets",cookie=self.customer)["tickets"][0]["response"],"Recebido.")
+        self.assertEqual(self.call("tickets",cookie=self.other)["tickets"],[])
+
+    def test_mp_after_withdrawal_goes_to_review_once(self):
+        with patch.object(mp,"ready",return_value=True):
+            data = self.save(automatic=True)
+            with patch.object(mp,"request",return_value={"init_point":"https://www.mercadopago.com.br/test"}):
+                self.call("buy",dict(data,method="automatic"),self.customer)
+        oid = self.call("state",cookie=self.customer)["orders"][0]["id"]
+        self.call("cancel",dict(id=oid,request=True),self.customer)
+        payment = dict(id=890,collector_id=9,live_mode=True,currency_id="BRL",status="approved",
+                       external_reference="vereda-"+oid,transaction_amount=Decimal("6.35"))
+        with closing(app.db()) as c, patch.object(mp,"request",return_value=payment):
+            for _ in range(2):
+                with c:
+                    mp.reconcile(c,"890",app.WEEK)
+            reviews = self.call("admin/state",cookie=self.manager)["reviews"]
+            self.assertEqual(len(reviews),1)
+            self.assertTrue(self.call("state",cookie=self.customer)["orders"][0]["review"])
+            self.call("admin/resolve",reviews[0],self.manager)
+            with c:
+                mp.reconcile(c,"890",app.WEEK)
+            self.assertEqual(self.call("admin/state",cookie=self.manager)["reviews"],[])
+            self.assertEqual(self.call("state",cookie=self.customer)["expires"],0)

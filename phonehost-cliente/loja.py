@@ -8,6 +8,7 @@ import time
 from http.cookies import SimpleCookie
 
 import mercadopago_ph as mp
+import termos
 
 
 class Problem(Exception):
@@ -33,6 +34,16 @@ def setup(c, pix, recipient):
             id TEXT PRIMARY KEY REFERENCES orders(id), requested INTEGER, response TEXT, answered INTEGER);
     """)
     c.execute("BEGIN IMMEDIATE")
+    termos.setup(c)
+    c.execute("""CREATE TABLE IF NOT EXISTS support_requests(
+                 id TEXT PRIMARY KEY, uid INTEGER NOT NULL REFERENCES users,
+                 topic TEXT NOT NULL, message TEXT NOT NULL, created INTEGER NOT NULL,
+                 response TEXT, answered INTEGER)""")
+    c.execute("CREATE INDEX IF NOT EXISTS support_uid ON support_requests(uid, created)")
+    c.execute("""CREATE TABLE IF NOT EXISTS payment_review(
+                 payment TEXT PRIMARY KEY, id TEXT NOT NULL REFERENCES orders,
+                 reason TEXT NOT NULL, created INTEGER NOT NULL, resolved INTEGER)""")
+    c.execute("CREATE INDEX IF NOT EXISTS review_order ON payment_review(id)")
     columns = {row[1] for row in c.execute("PRAGMA table_info(orders)")}
     for name, specification in (
         ("amount", "INTEGER NOT NULL DEFAULT 500"), ("closed", "INTEGER"),
@@ -65,6 +76,7 @@ def public(config):
     info = {k: config[k] for k in ("revision", "price", "notice", "maintenance",
                                   "supplier", "document", "email", "address")}
     identified = all(info[k] for k in ("supplier", "document", "email", "address"))
+    info["terms"] = termos.VERSION
     info["manual"] = bool(identified and config["manual"] and config["pix"] and config["recipient"])
     info["automatic"] = bool(identified and config["automatic"] and mp.ready())
     if identified and config["donations"] and config["giftKey"] and config["giftRecipient"]:
@@ -118,11 +130,11 @@ def confirm_pix(c, order, reference, week):
     reference = reference.strip()
     if reference.lower().startswith("mp:"):
         reject(400, "Referência reservada ao Mercado Pago.")
-    row = c.execute("""SELECT o.uid,o.paid,o.reference,m.id AS mp FROM orders o
+    row = c.execute("""SELECT o.uid,o.paid,o.closed,o.reference,m.id AS mp FROM orders o
                        LEFT JOIN mp_orders m ON o.id=m.id WHERE o.id=?""", (order,)).fetchone()
     if not row:
         reject(404, "Pedido não encontrado.")
-    if c.execute("SELECT 1 FROM withdrawals WHERE id=?", (order,)).fetchone():
+    if row["closed"] or c.execute("SELECT 1 FROM withdrawals WHERE id=?", (order,)).fetchone():
         reject(409, "Existe uma solicitação de cancelamento para este pedido.")
     if row["mp"]:
         reject(409, "A confirmação deste pedido depende do Mercado Pago.")
@@ -139,17 +151,25 @@ def confirm_pix(c, order, reference, week):
 
 def checkout(c, row):
     if row["checkout"]:
-        return {"checkout": row["checkout"]}
+        return {"checkout": mp.checkout_url(row["checkout"])}
     if not mp.ready():
         reject(503, "O checkout está temporariamente indisponível.")
     c.commit()
     link = mp.checkout(row["id"], row["amount"])
     c.execute("UPDATE mp_orders SET checkout=coalesce(checkout,?) WHERE id=?", (link, row["id"]))
     saved = c.execute("""SELECT m.checkout FROM mp_orders m JOIN orders o ON m.id=o.id
-                         WHERE m.id=? AND o.paid IS NULL""", (row["id"],)).fetchone()
+                         WHERE m.id=? AND o.paid IS NULL AND o.closed IS NULL
+                         AND NOT EXISTS(SELECT 1 FROM withdrawals WHERE id=o.id)""", (row["id"],)).fetchone()
     if not saved:
         reject(409, "Pedido já atualizado. Confira o histórico.")
     return {"checkout": saved["checkout"]}
+
+
+def check_acceptance(data):
+    if data.get("accepted") is not True:
+        reject(400, "Leia e aceite os termos antes de continuar.")
+    if data.get("terms") != termos.VERSION:
+        reject(409, "Os termos foram atualizados. Recarregue a página e confira a nova versão.")
 
 
 def buy(c, uid, data, now):
@@ -157,6 +177,8 @@ def buy(c, uid, data, now):
                             LEFT JOIN mp_orders m ON o.id=m.id LEFT JOIN withdrawals w ON w.id=o.id
                             WHERE o.uid=? AND o.paid IS NULL AND o.closed IS NULL""", (uid,)).fetchone()
     if existing:
+        if c.execute("SELECT 1 FROM payment_review WHERE id=?", (existing["id"],)).fetchone():
+            reject(409, "Pagamento em conferência. Consulte o atendimento antes de pagar.")
         if existing["requested"]:
             reject(409, "Aguarde a resposta ao pedido de cancelamento.")
         if data.get("id") and data["id"] != existing["id"]:
@@ -171,12 +193,12 @@ def buy(c, uid, data, now):
     method = data.get("method")
     if method not in ("automatic", "manual") or not offer[method]:
         reject(409, "Forma de pagamento indisponível.")
-    if data.get("accepted") is not True:
-        reject(400, "Confirme os termos de compra.")
+    check_acceptance(data)
     oid = secrets.token_hex(8)
     manual = method == "manual"
     contract = {k: offer[k] for k in ("supplier", "document", "address", "email", "maintenance")}
-    contract["version"] = "1.0"
+    contract["version"] = termos.VERSION
+    contract["accepted"] = now
     c.execute("""INSERT INTO orders(id,uid,created,amount,pix_key,pix_owner,contract)
                  VALUES(?,?,?,?,?,?,?)""",
               (oid, uid, now, offer["price"], config["pix"] if manual else None,
@@ -195,8 +217,46 @@ def cancel(c, uid, oid, now, request=False):
     if request or order["paid"] or order["mp"] or c.execute("SELECT 1 FROM withdrawals WHERE id=?", (oid,)).fetchone():
         c.execute("INSERT OR IGNORE INTO withdrawals(id,requested) VALUES(?,?)", (oid, now))
         return {"requested": True}
-    c.execute("DELETE FROM orders WHERE uid=? AND id=? AND paid IS NULL", (uid, oid))
-    return {}
+    # Encerrar um Pix não pago conserva o histórico e libera uma nova compra.
+    c.execute("UPDATE orders SET closed=? WHERE uid=? AND id=? AND paid IS NULL AND closed IS NULL",
+              (now, uid, oid))
+    return {"closed": True}
+
+
+def verify_manager_key(c, manager, data, now):
+    c.execute("DELETE FROM attempts WHERE key='admin' AND since<?", (now - 300,))
+    count = c.execute("SELECT count FROM attempts WHERE key='admin'").fetchone()
+    if count and count[0] >= 10:
+        reject(429, "Aguarde cinco minutos para tentar novamente.")
+    secret = data.get("key")
+    if not isinstance(secret, str) or not hmac.compare_digest(token_hash(secret), manager["secret"]):
+        c.execute("""INSERT INTO attempts VALUES('admin',?,1)
+                     ON CONFLICT(key) DO UPDATE SET count=count+1""", (now,))
+        c.commit()
+        reject(403, "Confira a chave administrativa e tente novamente.")
+    c.execute("DELETE FROM attempts WHERE key='admin'")
+
+def open_ticket(c, uid, data, now):
+    topic = data.get("topic")
+    message = data.get("message")
+    ticket = data.get("id")
+    if topic not in ("Privacidade", "Conta e acesso", "Compra e pagamento", "Reclamação"):
+        reject(400, "Escolha o assunto do atendimento.")
+    if not isinstance(message, str) or not 1 <= len(message.strip()) <= 1000:
+        reject(400, "Escreva uma mensagem de até 1.000 caracteres.")
+    if not isinstance(ticket, str) or not re.fullmatch(r"[0-9a-f]{32}", ticket):
+        reject(400, "Protocolo inválido.")
+    existing = c.execute("SELECT uid,topic,message FROM support_requests WHERE id=?", (ticket,)).fetchone()
+    if existing:
+        if existing["uid"] != uid or existing["message"] != message.strip() or existing["topic"] != topic:
+            reject(409, "A solicitação foi alterada. Atualize o atendimento antes de enviar.")
+        return {"id": ticket}
+    recent = c.execute("SELECT count(*) FROM support_requests WHERE uid=? AND created>?", (uid,now-600))
+    if recent.fetchone()[0] >= 5:
+        reject(429, "Aguarde dez minutos ou use o e-mail de atendimento em Sobre nós.")
+    c.execute("INSERT INTO support_requests(id,uid,topic,message,created) VALUES(?,?,?,?,?)",
+              (ticket, uid, topic, message.strip(), now))
+    return {"id": ticket}
 
 
 def admin(c, action, data, env, headers, week, secure):
@@ -206,17 +266,7 @@ def admin(c, action, data, env, headers, week, secure):
     if action == "admin/login":
         if not manager:
             reject(503, "Acesso administrativo ainda não configurado.")
-        c.execute("DELETE FROM attempts WHERE key='admin' AND since<?", (now - 300,))
-        count = c.execute("SELECT count FROM attempts WHERE key='admin'").fetchone()
-        if count and count[0] >= 10:
-            reject(429, "Aguarde cinco minutos para tentar novamente.")
-        secret = data.get("key")
-        if not isinstance(secret, str) or not hmac.compare_digest(token_hash(secret), manager["secret"]):
-            c.execute("""INSERT INTO attempts VALUES('admin',?,1)
-                         ON CONFLICT(key) DO UPDATE SET count=count+1""", (now,))
-            c.commit()
-            reject(401, "Chave de acesso inválida.")
-        c.execute("DELETE FROM attempts WHERE key='admin'")
+        verify_manager_key(c, manager, data, now)
         token = secrets.token_urlsafe(32)
         c.execute("UPDATE managers SET session=?,expires=?", (token_hash(token), now+1800))
         headers.append(("Set-Cookie", "vereda_admin="+token+"; Max-Age=1800"+attrs))
@@ -231,22 +281,36 @@ def admin(c, action, data, env, headers, week, secure):
             c.execute("UPDATE managers SET session=NULL, expires=NULL")
             headers.append(("Set-Cookie", "vereda_admin=; Max-Age=0"+attrs))
             return {}
+        if action in ("admin/save", "admin/confirm", "admin/answer", "admin/respond", "admin/resolve"):
+            verify_manager_key(c, manager, data, now)
         if action == "admin/save":
             save_settings(c, data)
         elif action == "admin/confirm":
             confirm_pix(c, data.get("id"), data.get("reference"), week)
-        elif action == "admin/answer":
+        elif action in ("admin/answer", "admin/respond"):
             response = data.get("response")
             if not isinstance(response, str) or not 1 <= len(response.strip()) <= 500:
                 reject(400, "Escreva uma resposta de até 500 caracteres.")
-            result = c.execute("UPDATE withdrawals SET response=?,answered=? WHERE id=? AND answered IS NULL",
+            table = "withdrawals" if action == "admin/answer" else "support_requests"
+            result = c.execute(f"UPDATE {table} SET response=?,answered=? WHERE id=? AND answered IS NULL",
                                (response.strip(), now, data.get("id")))
             if not result.rowcount:
                 reject(409, "Solicitação já atendida ou indisponível.")
-            c.execute("UPDATE orders SET closed=? WHERE id=? AND paid IS NULL", (now, data["id"]))
+            if action == "admin/answer":
+                c.execute("UPDATE orders SET closed=? WHERE id=? AND paid IS NULL", (now, data["id"]))
+        elif action == "admin/resolve":
+            payment = data.get("payment")
+            review = c.execute("SELECT id FROM payment_review WHERE payment=? AND resolved IS NULL AND reason=?",
+                               (payment, data.get("reason"))).fetchone()
+            if not review:
+                reject(409, "Atualize a lista antes de concluir a conferência.")
+            c.execute("UPDATE payment_review SET resolved=? WHERE payment=?", (now, payment))
+            c.execute("UPDATE orders SET closed=? WHERE id=? AND paid IS NULL", (now, review["id"]))
         elif action == "admin/checkout":
             row = c.execute("""SELECT o.id,o.amount,m.checkout FROM orders o
-                               JOIN mp_orders m ON m.id=o.id WHERE o.id=? AND o.paid IS NULL AND NOT EXISTS(SELECT 1 FROM withdrawals w WHERE w.id=o.id)""",
+                               JOIN mp_orders m ON m.id=o.id WHERE o.id=? AND o.paid IS NULL AND o.closed IS NULL
+                               AND NOT EXISTS(SELECT 1 FROM payment_review WHERE id=o.id)
+                               AND NOT EXISTS(SELECT 1 FROM withdrawals WHERE id=o.id)""",
                             (data.get("id"),)).fetchone()
             if not row:
                 reject(409, "Escolha um pedido pendente do Mercado Pago.")
@@ -259,5 +323,11 @@ def admin(c, action, data, env, headers, week, secure):
                           LEFT JOIN mp_orders m ON m.id=o.id LEFT JOIN withdrawals w ON w.id=o.id
                           ORDER BY w.requested IS NOT NULL AND w.answered IS NULL DESC,
                                    o.paid IS NULL DESC,o.created DESC,o.rowid DESC""")
+    tickets = c.execute("""SELECT s.id,s.topic,s.message,s.created,s.answered,s.response,u.login
+                           FROM support_requests s JOIN users u ON u.id=s.uid
+                           ORDER BY s.answered IS NULL DESC,s.created DESC""")
+    reviews = c.execute("SELECT payment,id,reason,created FROM payment_review WHERE resolved IS NULL ORDER BY created DESC")
     return dict(settings=settings(c), orders=[dict(row) for row in orders],
+                tickets=[dict(row) for row in tickets], reviews=[dict(row) for row in reviews],
+                sessionSeconds=1800 if action == "admin/login" else max(0, manager["expires"]-int(time.time())),
                 mpReady=mp.ready(), testMode=mp.TEST, accounts=c.execute("SELECT count(*) FROM users").fetchone()[0])

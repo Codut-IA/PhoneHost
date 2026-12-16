@@ -1,6 +1,7 @@
 """Portal Vereda. Python 3.10+ sem dependências externas."""
 import mercadopago_ph as mp
 import loja
+import termos
 from loja import Problem, reject, token_hash
 import argparse
 import hashlib
@@ -56,13 +57,16 @@ def setup():
 def password(pwd, salt):
     return hashlib.scrypt(pwd.encode(), salt=salt, n=16384, r=8, p=1)
 
-def state(c, user):
+def state(c, user, session_seconds=86400):
     uid = user["id"]
     rows = lambda sql: [dict(r) for r in c.execute(sql, (uid,))]
-    return dict(login=user["login"], expires=user["expires"], quota=QUOTA,
+    return dict(login=user["login"], expires=user["expires"], quota=QUOTA, sessionSeconds=session_seconds,
         files=rows("SELECT id,name,length(body) AS bytes,revision,updated FROM files WHERE uid=? ORDER BY name"),
-        orders=rows("""SELECT o.id,o.created,o.paid,o.closed,o.amount,o.pix_key,o.pix_owner,o.contract,
-                              m.checkout,m.id AS mp,w.requested,w.answered,w.response
+        orders=rows("""SELECT o.id,o.created,o.paid,o.closed,o.amount,o.contract,
+                              CASE WHEN o.paid IS NULL AND o.closed IS NULL AND w.id IS NULL THEN o.pix_key END AS pix_key,
+                              CASE WHEN o.paid IS NULL AND o.closed IS NULL AND w.id IS NULL THEN o.pix_owner END AS pix_owner,
+                              EXISTS(SELECT 1 FROM payment_review WHERE id=o.id AND resolved IS NULL) AS review,
+                              m.id AS mp,w.requested,w.answered,w.response
                        FROM orders o LEFT JOIN mp_orders m ON m.id=o.id
                        LEFT JOIN withdrawals w ON w.id=o.id
                        WHERE o.uid=? ORDER BY o.created DESC,o.rowid DESC"""),
@@ -78,7 +82,7 @@ def api(c, path, data, env, headers):
     jar.load(env.get("HTTP_COOKIE", ""))
     item = jar.get("ph_client")
     key = token_hash(item.value if item else "")
-    user = c.execute("SELECT u.* FROM users u JOIN sessions s ON u.id=s.uid WHERE s.token=? AND s.until>?", (key,now)).fetchone()
+    user = c.execute("SELECT u.*,s.until AS session_until FROM users u JOIN sessions s ON u.id=s.uid WHERE s.token=? AND s.until>?", (key,now)).fetchone()
     if path in ("login","register"):
         login = str(data.get("login","")).strip().lower()
         pwd = data.get("password")
@@ -92,6 +96,7 @@ def api(c, path, data, env, headers):
         c.commit()
         if count > 30: reject(429,"Muitas tentativas. Aguarde dez minutos.")
         if path == "register":
+            loja.check_acceptance(data)
             if len(pwd)<12: reject(400,"Use uma senha de pelo menos 12 caracteres.")
             if c.execute("SELECT count(*) FROM users").fetchone()[0]>=100: reject(409,"Limite de contas atingido.")
             salt = secrets.token_bytes(16)
@@ -102,6 +107,9 @@ def api(c, path, data, env, headers):
         if path == "login":
             derived = password(pwd, u["salt"] if u else bytes(16))
         if not u or not hmac.compare_digest(derived,u["pwd"]): reject(401,"Usuário ou senha inválidos.")
+        if path == "register":
+            c.execute("INSERT INTO account_acceptance(uid,accepted,version) VALUES(?,?,?)",
+                      (u["id"], now, termos.VERSION))
         token = secrets.token_urlsafe(32)
         c.execute("DELETE FROM sessions WHERE until<=? OR uid=?",(now,u["id"]))
         c.execute("INSERT INTO sessions VALUES(?,?,?)",(token_hash(token),u["id"],now+86400))
@@ -111,7 +119,18 @@ def api(c, path, data, env, headers):
     if data.get("account", user["login"]) != user["login"]:
         reject(401, "A conta mudou em outra aba. Entre novamente.")
     uid = user["id"]
-    if path == "state": return state(c,user)
+    if path == "state": return state(c,user,user["session_until"]-now)
+    if path == "tickets":
+        tickets = c.execute("""SELECT id,topic,message,created,response,answered FROM support_requests
+                               WHERE uid=? ORDER BY created DESC""", (uid,))
+        return {"tickets": [dict(ticket) for ticket in tickets]}
+    if path == "contract":
+        document = termos.contract(c, uid, data.get("id"))
+        if not document:
+            reject(404, "A versão do contrato não está disponível para este pedido.")
+        return document
+    if path == "support":
+        return loja.open_ticket(c, uid, data, now)
     if path == "logout":
         c.execute("DELETE FROM sessions WHERE token=?",(key,))
         headers.append(("Set-Cookie","ph_client=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"))
@@ -168,8 +187,9 @@ def application(env, respond):
             if env["REQUEST_METHOD"]!="POST" or env.get("CONTENT_TYPE","").split(";")[0]!="application/json" or env.get("HTTP_X_PHONEHOST")!="client":
                 reject(403,"Requisição inválida.")
             origin = env.get("HTTP_ORIGIN")
-            if path.startswith("/api/admin/") and not origin: reject(403,"Origem obrigatória.")
-            if origin and origin not in {PUBLIC,f"http://localhost:{PORT}",f"http://127.0.0.1:{PORT}"}:
+            host = env["HTTP_HOST"]
+            expected = PUBLIC if PUBLIC and host == urlsplit(PUBLIC).netloc else "http://" + host
+            if origin != expected:
                 reject(403,"Origem inválida.")
             length = int(env.get("CONTENT_LENGTH") or 0)
             if not 0 <= length <= (LIMIT*6+4096 if path == "/api/save" else 16384): reject(413,"Envio muito grande.")
@@ -177,7 +197,7 @@ def application(env, respond):
             if not isinstance(data,dict): reject(400,"Dados inválidos.")
             with closing(db()) as c, c:
                 action = path[5:]
-                if action in ("state", "read", "shop", "admin/state"):
+                if action in ("state", "read", "shop", "contract", "tickets", "admin/state"):
                     c.execute("BEGIN DEFERRED")
                 else:
                     c.execute("BEGIN IMMEDIATE")
@@ -197,7 +217,7 @@ def application(env, respond):
                 "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'")])
         else: reject(404,"Página não encontrada.")
     except Problem as e: status,raw=e.status,json.dumps({"error":e.message}).encode()
-    except (ValueError,TypeError,OverflowError): status,raw=400,b'{"error":"Dados invalidos."}'
+    except (ValueError,TypeError,OverflowError,RecursionError): status,raw=400,b'{"error":"Dados invalidos."}'
     except (sqlite3.Error,OSError): status,raw=503,b'{"error":"Servico indisponivel."}'
     from http import HTTPStatus
     respond(f"{status} {HTTPStatus(status).phrase}",headers+[("Content-Type",mime),("Content-Length",str(len(raw)))])

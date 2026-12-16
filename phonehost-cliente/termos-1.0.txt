@@ -1,0 +1,59 @@
+Versão 1.0 · 16 de dezembro de 2026
+
+Termos e privacidade
+
+Fornecedor e atendimento
+
+Os dados acima identificam o fornecedor e o controlador dos dados da conta. Use o e-mail de atendimento para dúvidas, correções, reclamações e pedidos de privacidade. Confirme os dados do fornecedor antes de contratar.
+
+Conta e uso do serviço
+
+A Vereda oferece edição e armazenamento de arquivos Python para clientes no Brasil. O sistema opera em Goiânia, Goiás. Criar uma conta é gratuito. Para contratar, você precisa ter capacidade civil para a compra ou a representação ou assistência legal cabível.
+
+Use uma senha exclusiva e mantenha seus dados de acesso em sigilo. Ao entrar novamente, você encerra a sessão anterior. Se suspeitar de acesso indevido, avise o atendimento.
+
+Você conserva os direitos sobre seus scripts e autoriza a Vereda a armazenar, processar e disponibilizar os arquivos para prestar o serviço. Envie apenas conteúdo que tenha autorização para usar. Evite incluir credenciais, chaves de API ou dados pessoais de terceiros.
+
+É proibido usar o serviço para fraude, abuso, acesso indevido, distribuição de código malicioso ou violação de direitos. Podemos limitar o acesso em caso de risco concreto ou determinação legal. Você pode pedir esclarecimentos e revisão ao atendimento.
+
+Realizamos manutenção diária. Consulte os avisos de manutenção. Pode haver interrupções. Guarde cópias dos arquivos importantes. Os direitos relativos a falhas na prestação do serviço continuam assegurados.
+
+Compra, renovação e cancelamento
+
+O plano Essencial dá direito a sete dias de gravação de até 1.000 scripts .py em UTF-8, com limite de 128 KiB por arquivo e de 100 MiB por conta. Não inclui execução de bots, processamento de IA ou garantia de operação ininterrupta.
+
+O resumo da compra mostra o valor total em reais e os meios disponíveis. Você pode voltar e corrigir sua escolha antes de confirmar. Cada compra é avulsa. A confirmação de pagamento não cria cobrança recorrente. Mudanças de preço valem para novos pedidos.
+
+O Mercado Pago processa o checkout e a ativação ocorre após validação do pagamento. No Pix manual, confira o titular e envie o valor exato. A ativação depende da conferência no extrato pelo fornecedor, em até um dia útil. Se o pagamento não aparecer, fale com o atendimento antes de repetir a transferência.
+
+O prazo começa na confirmação ou ao final do período ainda ativo. Após o vencimento, a gravação é suspensa. A leitura, a exclusão e o download continuam disponíveis com a conta aberta. Em Meus pedidos você encontra a confirmação e pode salvar o resumo da contratação. Guarde também estes termos.
+
+Direito de arrependimento
+
+Nas contratações a distância, você pode desistir em sete dias, contados da assinatura do contrato ou do recebimento do serviço, conforme o caso, sem justificativa ou multa. Em Meus pedidos, escolha “Solicitar cancelamento” e confirme, ou escreva ao atendimento com o número do pedido. O portal registra a solicitação imediatamente e exibe o protocolo no próprio pedido.
+
+Ao exercer o arrependimento, você tem direito à devolução integral e imediata dos valores pagos, monetariamente atualizados conforme a lei. Comunicaremos a instituição de pagamento de imediato quando cabível. O crédito pode aparecer em data definida pelo banco. A resposta ao atendimento será enviada em até cinco dias. Outras garantias e direitos do consumidor continuam válidos.
+
+Doações voluntárias
+
+O apoio ao desenvolvimento é opcional e independente das compras. Você escolhe o valor e confere o titular no banco. A contribuição não gera assinatura, créditos, prioridade ou participação societária. Para relatar um engano, contate o atendimento com a data e a referência da transferência.
+
+Privacidade e dados pessoais
+
+Usamos nome de usuário, senha em forma de hash com salt, sessão, arquivos e metadados, pedidos e referências de transação para prestar o serviço, atender solicitações e executar o contrato. O portal usa cookies necessários para manter o acesso. A sessão de cliente dura até 24 horas e pode ser encerrada em Sair.
+
+Tratamos dados técnicos de rede e tentativas de acesso para proteger contas e prevenir fraude, com base em interesse legítimo, respeitados seus direitos. Dados necessários para deveres fiscais, guarda legal e defesa de direitos podem ser conservados com essas finalidades.
+
+A Cloudflare participa da entrega e proteção do site. O Mercado Pago e as instituições financeiras tratam os pagamentos conforme suas políticas. O portal não armazena número completo ou código de segurança de cartão. A operação local pode envolver fornecedores que tratam dados em outros países, sujeitos aos mecanismos de transferência aplicáveis da LGPD.
+
+Arquivos ficam vinculados à conta até que você os exclua ou solicite o encerramento. Registros de pedidos e atendimento são mantidos pelo período necessário às finalidades informadas e obrigações aplicáveis. Dados excedentes devem ser eliminados ou anonimizados quando a finalidade terminar.
+
+Solicite pelo atendimento confirmação de tratamento, acesso, correção, portabilidade nos termos da regulamentação, informação sobre compartilhamento, revisão, bloqueio, oposição, anonimização ou eliminação quando aplicável. Pode ser necessário confirmar sua identidade. Você pode revogar consentimentos quando essa for a base utilizada e apresentar petição à ANPD ou aos órgãos de defesa do consumidor.
+
+Legislação aplicável
+
+Todos os itens e serviços deste site são oferecidos exclusivamente ao mercado brasileiro e regidos pelas leis nacionais. A Vereda não declara conformidade com leis estrangeiras. Permanecem aplicáveis as normas obrigatórias e os direitos do consumidor, inclusive o de recorrer ao foro de seu domicílio quando cabível.
+
+Aplicam-se, entre outras normas pertinentes, o Código de Defesa do Consumidor, o Decreto do Comércio Eletrônico, o Marco Civil da Internet e a LGPD.
+
+Alterações relevantes serão informadas no portal. Mudanças futuras preservam as condições das compras já efetuadas.
