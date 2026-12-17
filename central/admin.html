@@ -9,89 +9,168 @@
   <meta name="robots" content="noindex">
   <link rel="icon" href="/marca.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/style.css">
-  <link rel="stylesheet" href="cliente.css">
+  <link rel="stylesheet" href="/cliente.css">
+  <link rel="stylesheet" href="/admin.css">
   <script defer src="/app.js"></script>
-  
-  <script defer src="admin.js"></script>
+  <script defer src="/paisagem.js"></script>
+  <script defer src="/admin.js"></script>
 </head>
 <body class="admin">
   <a class="skip" href="#conteudo">Pular para o conteúdo</a>
   <header><div class="wrap bar">
     <a class="brand" href="/" aria-label="Vereda, início"><img width="39" height="36" alt="" src="/marca.svg">Vereda</a>
-    <a class="muted" href="/cliente">Área do cliente <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
+    <div class="user-actions">
+      <a href="/" target="_blank" rel="noopener">Ver site <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
+      <button id="logout" hidden>Sair</button>
+    </div>
   </div></header>
-  
   <main id="conteudo">
-    <div class="wrap dashboard">
-      <div id="feedback" role="status" class="feedback" hidden></div>
-      <form method="post" class="card admin-login" id="login">
-        <span class="tile"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3M12 14v3"/></svg></span><h1>Administração</h1>
-        <label>Chave de acesso<input name="key" type="password" autocomplete="current-password" required maxlength="160"></label>
-        <p class="error" role="alert"></p><button class="primary">Entrar no painel <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
-      </form>
-      <div id="panel" hidden>
-        <div class="row"><h1>Administração</h1><button id="logout">Sair <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M10 4H4v16h6M9 12h12m-5-5 5 5-5 5"/></svg></button></div>
-        <p id="summary"></p>
-        <nav class="tabs" aria-label="Administração">
-          <a href="#loja">Loja</a><a href="#vendas">Pedidos</a><a href="#atendimento">Cancelamentos</a><a href="#suporte">Atendimento</a>
+    <div class="wrap feedback" role="status" aria-atomic="true" id="feedback" hidden></div>
+    <section id="access" class="access">
+      <canvas class="landscape" aria-hidden="true"></canvas>
+      <div class="wrap">
+        <form method="post" class="card" id="login">
+          <span class="eyebrow">Acesso restrito</span>
+          <h1>Administração</h1>
+          <p>Gerencie a loja e o atendimento da Vereda.</p>
+          <p id="connection" role="status" aria-atomic="true">Verificando conexão…</p>
+          <button type="button" id="retry" hidden>Tentar conexão novamente</button>
+          <label>Chave de administração<input id="loginKey" type="password" autocomplete="current-password" required maxlength="160" disabled></label>
+          <small>A sessão dura 30 minutos. Confirme a chave a cada alteração.</small>
+          <p class="error" role="alert"></p>
+          <button class="primary" disabled>Entrar no painel <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+        </form>
+      </div>
+    </section>
+    <div id="panel" class="wrap dashboard" hidden>
+      <aside>
+        <label class="eyebrow" for="mobileNav">Administração</label>
+        <select id="mobileNav" aria-label="Navegar na administração"></select>
+        <nav aria-label="Administração" id="sections">
+          <a href="#inicio"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>Visão geral</a>
+          <a href="#vendas"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h14v18l-3-2-4 2-4-2-3 2ZM9 8h6M9 13h4"/></svg>Pedidos</a>
+          <a href="#revisao"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm5 12 6 6M7 10l2 2 4-4"/></svg>Conferência</a>
+          <a href="#atendimento"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5v6h6M3 11a9 9 0 1 1 2 7"/></svg>Cancelamentos</a>
+          <a href="#suporte"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 14a3 3 0 0 1-3 3h-7l-7 4V6a3 3 0 0 1 3-3h11a3 3 0 0 1 3 3ZM8 8h9M8 12h5"/></svg>Atendimento</a>
+          <a href="#loja"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 5h20v14H2zM2 10h20M6 15h3"/></svg>Plano e pagamentos</a>
+          <a href="#fornecedor"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 21V4h12v17M16 10h5v11M2 21h21M8 8h4M8 12h4M8 16h4"/></svg>Fornecedor</a>
+          <a href="#apoio"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21 3.4 12.5a5.9 5.9 0 0 1 8.6-8 5.9 5.9 0 0 1 8.6 8Z"/></svg>Doações</a>
+          <a href="#avisos"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 8h5l10-5v16L9 14H4zM9 8v6M6 14l2 7h4l-2-6"/></svg>Avisos</a>
         </nav>
-        <form method="post" id="loja">
+      </aside>
+      <div class="workspace">
+        <div class="row">
+          <h1 id="heading" tabindex="-1">Visão geral</h1>
+          <button id="refresh"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 6v5h-5M4 18v-5h5M5 8a8 8 0 0 1 15 3M4 13a8 8 0 0 0 15 3"/></svg> Atualizar</button>
+        </div>
+        <section id="overview" aria-labelledby="heading">
+          <div class="totals">
+            <div><span>Contas</span><strong id="accounts"></strong></div>
+            <div><span>Planos ativos</span><strong id="active"></strong></div>
+            <div><span>Pedidos</span><strong id="orders"></strong></div>
+          </div>
           <div class="columns">
-            <section class="card">
-              <h2>Plano e pagamentos</h2>
-              <label>Preço por 7 dias (R$)<input name="price" type="number" min="1" max="9999.99" required step="0.01" inputmode="decimal"></label>
-              <small>O novo valor vale só para compras futuras.</small>
-              <label class="option"><input type="checkbox" name="automatic">Mercado Pago automático</label>
-              <p id="mpStatus"></p>
-              <label class="option"><input type="checkbox" name="manual">Pix com conferência manual</label>
-              <label>Chave Pix de vendas<input name="pix" maxlength="160"></label>
-              <label>Titular da conta de vendas<input name="recipient" maxlength="160"></label>
+            <article class="card">
+              <h2>Pendências</h2>
+              <a class="line" href="#vendas" data-pending>Pagamento pendente <b id="pending"></b></a>
+              <a class="line" href="#revisao">Conferência de valores <b id="reviews"></b></a>
+              <a class="line" href="#atendimento" data-pending>Cancelamentos <b id="cancellations"></b></a>
+              <a class="line" href="#suporte" data-pending>Chamados <b id="tickets"></b></a>
+            </article>
+            <article class="card plan">
+              <span class="eyebrow">Plano Essencial</span>
+              <h2 class="price"><span id="price"></span> <small>/ 7 dias</small></h2>
+              <p id="methods"></p>
+              <a class="button secondary" href="#loja">Gerenciar plano <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
+            </article>
+          </div>
+          <article class="card">
+            <h2>No site</h2>
+            <div class="line"><span id="giftStatus"></span><a href="#apoio">Gerenciar doações</a></div>
+            <h3>Aviso geral</h3><p id="published"></p>
+            <h3>Manutenção diária</h3><p id="schedule"></p>
+            <a href="#avisos">Editar avisos</a>
+          </article>
+        </section>
+        <div id="settings" hidden>
+          <form data-section="loja" method="post" hidden>
+            <section class="card plan">
+              <h2>Plano Essencial</h2>
+              <p>Compra avulsa de 7 dias · 100 MiB para scripts. O preço e o destinatário do Pix ficam registrados em cada pedido.</p>
+              <label>Preço para novas compras (R$)<input name="price" type="number" min="1" max="9999.99" step="0.01" inputmode="decimal" required></label>
             </section>
             <section class="card">
-              <h2>Fornecedor e suporte</h2><p>Estes dados são públicos. Complete a identificação antes de receber pagamentos.</p>
+              <h2>Formas de pagamento</h2>
+              <p>Complete <a href="#fornecedor">os dados do fornecedor</a> antes de ativar os recebimentos. Desmarque os dois meios para pausar novas vendas.</p>
+              <label class="option"><input type="checkbox" name="automatic" aria-describedby="mpStatus">Mercado Pago automático</label>
+              <small id="mpStatus"></small>
+              <label class="option"><input type="checkbox" name="manual">Pix com conferência manual</label>
+              <div class="pair">
+                <label>Chave Pix de vendas<input name="pix" maxlength="160"></label>
+                <label>Titular da conta de vendas<input name="recipient" maxlength="160"></label>
+              </div>
+              <small>Confira o crédito no extrato antes de liberar o acesso em Pedidos.</small>
+            </section>
+            <button class="primary">Revisar plano e pagamentos</button>
+          </form>
+          <form data-section="fornecedor" method="post" hidden>
+            <section class="card">
+              <h2>Identificação pública</h2>
+              <p>Estes dados aparecem no site e nos próximos contratos. O e-mail também recebe pedidos de atendimento e privacidade.</p>
               <label>Nome ou razão social<input name="supplier" maxlength="160"></label>
               <label>CPF ou CNPJ do fornecedor<input name="document" maxlength="25"></label>
-              <label>Endereço físico completo<textarea name="address" rows="2" maxlength="400"></textarea></label>
-              <label>E-mail de atendimento e privacidade<input name="email" type="email" maxlength="160"></label>
+              <label>Endereço físico completo<textarea name="address" rows="3" maxlength="400"></textarea></label>
+              <label>E-mail de atendimento<input name="email" type="email" maxlength="160"></label>
             </section>
+            <button class="primary">Revisar dados públicos</button>
+          </form>
+          <form data-section="apoio" method="post" hidden>
             <section class="card">
-              <h2>Doações opcionais</h2>
-              <label class="option"><input type="checkbox" name="donations">Exibir chave de apoio ao público</label>
+              <h2>Apoio opcional</h2>
+              <p>O visitante escolhe o valor no banco. Uma doação não gera pedido nem ativa um plano.</p>
+              <label class="option"><input type="checkbox" name="donations">Publicar os dados de apoio no site</label>
               <label>Chave Pix para doações<input name="giftKey" maxlength="160"></label>
               <label>Titular da conta de apoio<input name="giftRecipient" maxlength="160"></label>
-              <small>Os valores são livres. As doações ficam fora do histórico de vendas.</small>
+              <small>Confira estes dados separadamente do Pix de vendas.</small>
             </section>
+            <button class="primary">Revisar doações</button>
+          </form>
+          <form data-section="avisos" method="post" hidden>
             <section class="card">
-              <h2>Comunicados</h2>
+              <h2>Comunicação com o cliente</h2>
               <label>Manutenção diária em Sobre nós<textarea name="maintenance" maxlength="400" required rows="3"></textarea></label>
               <label>Aviso no topo do site<textarea name="notice" maxlength="400" rows="3"></textarea></label>
-              <small>Apague o aviso e salve para retirá-lo do ar.</small>
+              <small>Deixe o aviso vazio para retirá-lo. Publicar uma mensagem mantém as vendas como estão.</small>
             </section>
-          </div>
-          <div class="savebar"><label>Confirme a chave de administração<input type="password" id="saveKey" required autocomplete="off" maxlength="160"></label><p class="error" role="alert"></p><button class="primary">Salvar alterações</button></div>
-        </form>
-        <section id="vendas" hidden><div class="row"><h2>Pedidos</h2><button data-refresh>Atualizar</button></div><div id="paymentReviews"></div><div id="salesList"></div></section>
-        <section id="atendimento" hidden><div class="row"><h2>Cancelamentos</h2><button data-refresh>Atualizar</button></div>
-          <p>Confira o pagamento e faça o estorno pelo banco ou Mercado Pago. A resposta registra o atendimento e fica visível no pedido do cliente.</p><div id="supportList"></div>
-        </section>
-        <section id="suporte" hidden>
-          <div class="row"><h2>Atendimento</h2><button data-refresh>Atualizar</button></div>
-          <p>Confira a identidade do solicitante antes de enviar dados. Não inclua senhas, códigos de acesso ou dados bancários.</p>
-          <div id="ticketList"></div>
+            <button class="primary">Revisar avisos</button>
+          </form>
+          <button class="text-link" id="undo">Descartar edições desta seção</button>
+        </div>
+        <section id="queue" hidden aria-labelledby="heading">
+          <p id="hint"></p>
+          <form method="post" id="filters" role="search">
+            <label>Usuário ou protocolo<input type="search" id="query" maxlength="64"></label>
+            <label id="statusLabel">Situação<select id="status"></select></label>
+            <button>Buscar</button>
+          </form>
+          <p id="result" role="status" aria-atomic="true"></p>
+          <div id="items"></div>
+          <nav class="actions" aria-label="Paginação" id="pages" hidden>
+            <button id="previous">Anterior</button><span id="page"></span><button id="next">Próxima</button>
+          </nav>
         </section>
       </div>
     </div>
-    <dialog id="review" aria-labelledby="reviewTitle">
+    <dialog id="review" aria-labelledby="reviewTitle" aria-describedby="detail">
       <form method="post" id="reviewForm">
         <h2 id="reviewTitle"></h2>
-        <p id="orderInfo"></p>
-        <label id="reviewLabel"><span></span><input id="reply" required></label>
+        <p id="detail"></p>
+        <label id="replyLabel"><span></span><textarea id="reply" required rows="3"></textarea></label>
         <label>Confirme a chave de administração<input type="password" id="reviewKey" autocomplete="off" required maxlength="160"></label>
         <p class="error" role="alert"></p>
-        <div class="actions"><button class="primary" id="reviewSubmit">Confirmar</button><button type="button" data-close>Voltar</button></div>
+        <div class="actions"><button class="primary" id="submitReview">Confirmar</button><button type="button" data-close>Voltar</button></div>
       </form>
     </dialog>
-</main>
-  
+  </main>
 </body>
 </html>

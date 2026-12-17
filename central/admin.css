@@ -1,0 +1,82 @@
+.admin .access { min-height:calc(100svh - 83px) }
+.admin .access h1 { margin-bottom:10px }
+#connection { color:#d3c7ff; font-size:14px }
+#connection.offline { color:#ffce9e }
+#panel { display:grid; grid-template-columns:226px minmax(0,1fr); gap:clamp(24px,4vw,64px) }
+.admin aside { align-self:start; position:sticky; top:28px }
+.admin aside .eyebrow { margin:0 0 0 14px }
+#mobileNav { display:none }
+#sections { display:grid; gap:4px; margin-top:16px }
+#sections a {
+  display:flex; align-items:center; gap:12px; padding:10px 12px; min-height:46px;
+  border-radius:10px; color:#c8c7da; font-size:15px; font-weight:500; border:1px solid transparent
+}
+#sections a:nth-child(6) { margin-top:18px }
+#sections a:hover { background:#171722 }
+#sections a[aria-current] { color:#d6c9ff; background:#251d40; border-color:#473673 }
+#sections .icon { color:var(--purple) }
+.admin .card { padding:clamp(20px,2.3vw,32px) }
+.admin .card h2 { font-size:24px }
+.admin .card h3 { font-size:18px; margin-top:20px }
+.admin h3+p { white-space:pre-line; margin:6px 0 16px }
+.admin .plan .price { font-size:34px }
+.admin .plan p { margin-bottom:24px }
+.line { display:flex; align-items:center; flex-wrap:wrap; gap:8px; justify-content:space-between; min-height:50px; padding-block:9px }
+a.line { color:#e1e0f1; font-size:15px }
+a.line:hover { color:var(--purple) }
+.line+.line { border-top:1px solid var(--line) }
+.line b { color:#d4c6ff; background:#2c2446; border-radius:8px; text-align:center; min-width:32px; padding-inline:6px; margin-left:auto }
+.totals { display:grid; grid-template-columns:repeat(3,1fr); border:1px solid var(--line); border-radius:16px; margin:0 0 22px; background:#10101b; padding-block:20px }
+.totals div { display:flex; flex-direction:column; gap:6px; padding-inline:clamp(12px,3vw,32px); min-width:0; overflow-wrap:anywhere }
+.totals div+div { border-left:1px solid var(--line) }
+.totals strong { font-size:clamp(24px,3vw,36px); line-height:1.1; font-variant-numeric:tabular-nums }
+.totals span { color:var(--muted); font-size:15px }
+.admin .columns { margin-bottom:22px }
+.admin .card h2+.line { margin-top:14px }
+#settings .card { margin-bottom:18px }
+#settings .option { align-items:center; min-height:44px; font-weight:600 }
+#settings small { margin-top:10px }
+#settings .text-link { margin-top:12px }
+.pair,#filters { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px }
+#filters { grid-template-columns:minmax(0,1fr) minmax(160px,.65fr) auto; align-items:end }
+#filters label { margin-top:0 }
+#filters button { min-height:48px }
+.admin select:focus-visible { outline:3px solid #cbbdff; outline-offset:4px }
+#pages { justify-content:center; font-size:14px }
+#items p,#detail { white-space:pre-wrap }
+#items .actions { margin-top:18px }
+#items .order h3 { margin-top:10px }
+#items .order h3+p { margin-top:12px }
+#items .eyebrow { letter-spacing:.07em }
+.admin .primary { background:linear-gradient(110deg,#714bdc,#603bc5) }
+.admin .primary:hover { background:#6849cd }
+@media(max-width:1000px) {
+  #panel { grid-template-columns:minmax(0,1fr) }
+  .admin aside { position:static }
+  #sections { display:none }
+  #mobileNav { display:block; background:#1b172e; border-color:#514278; color:#e2d9ff }
+  .admin aside .eyebrow { margin-left:0 }
+}
+@media(max-width:760px) {
+  .admin .access { min-height:calc(100svh - 69px) }
+  .admin .columns { grid-template-columns:minmax(0,1fr) }
+  .admin .row h1 { font-size:27px }
+  .admin .row button { font-size:14px; padding-inline:12px }
+  .totals { padding-block:15px }
+  .totals span { font-size:13px }
+  .totals strong { margin-top:auto }
+  .pair,#filters { grid-template-columns:minmax(0,1fr); gap:12px }
+  .pair { gap:0 }
+  #settings button,.admin dialog button { width:100% }
+  #pages button { padding-inline:12px }
+  .admin .bar { gap:8px }
+  .admin .bar button { padding-inline:12px }
+}
+@media(max-width:410px) {
+  .admin .row { margin-bottom:16px }
+  .admin .row button { padding-inline:8px }
+  .admin .row h1 { font-size:24px }
+  .admin .row .icon { display:none }
+  .admin .user-actions .icon { display:none }
+}
+@media print { .admin main { display:none } }

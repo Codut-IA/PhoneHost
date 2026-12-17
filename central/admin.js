@@ -1,225 +1,392 @@
 'use strict';
-let revision;
-let review;
-let authenticated = false;
-let sessionTimer;
-let validUntil = 0;
+const sections = [...document.querySelectorAll('#sections a')];
+const forms = [...document.querySelectorAll('[data-section]')];
+const queues = {
+  vendas: 'Confira o valor no extrato antes de confirmar um Pix. O Mercado Pago confirma o pagamento pelo webhook.',
+  revisao: 'Verifique a transação no provedor. Concluir a conferência não faz um estorno nem altera o período já concedido.',
+  atendimento: 'Confira a compra e providencie o estorno no banco ou no Mercado Pago, se aplicável. A resposta fica no pedido.',
+  suporte: 'Confira a identidade antes de enviar dados. Não inclua senhas, códigos ou dados bancários.'
+};
+const labels = {
+  price:'Preço por 7 dias', automatic:'Mercado Pago', manual:'Pix manual', pix:'Chave de vendas',
+  recipient:'Titular de vendas', donations:'Publicar apoio', giftKey:'Chave de apoio',
+  giftRecipient:'Titular de apoio', supplier:'Fornecedor', document:'CPF ou CNPJ',
+  email:'E-mail', address:'Endereço', maintenance:'Manutenção diária', notice:'Aviso geral'
+};
 let generation = 0;
+let serial = 0;
+let sessionTimer;
+let validUntil;
+let current;
+let tab;
+let page = 1;
+let pendingFilter = false;
+let review;
+let saving = false;
 
-function showTab() {
-  const tab = ['vendas','atendimento','suporte'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'loja';
-  for (const key of ['loja','vendas','atendimento','suporte']) byId(key).hidden = key !== tab;
-  for (const link of document.querySelectorAll('.tabs a')) {
-    if (link.hash === '#' + tab) link.setAttribute('aria-current','page');
-    else link.removeAttribute('aria-current');
-  }
+function setLogin(available) {
+  byId('loginKey').disabled = !available;
+  byId('login').querySelector('.primary').disabled = !available;
 }
-function signOut() {
-  authenticated = false;
-  generation++;
-  clearTimeout(sessionTimer);
+
+function clearReview() {
   review = null;
-  byId('review').close();
   byId('reviewForm').reset();
-  byId('orderInfo').textContent = '';
-  byId('panel').hidden = true;
-  byId('login').hidden = false;
-  byId('loja').reset();
-  byId('login').reset();
-  byId('salesList').replaceChildren();
-  byId('supportList').replaceChildren();
-  byId('ticketList').replaceChildren();
-  byId('paymentReviews').replaceChildren();
-  byId('mpStatus').textContent = '';
-  byId('summary').textContent = '';
+  byId('detail').textContent = '';
+  byId('reviewForm').querySelector('.error').textContent = '';
 }
-async function request(action, data) {
+
+function signOut() {
+  generation++;
+  serial++;
+  current = null;
+  clearTimeout(sessionTimer);
+  byId('review').close();
+  clearReview();
+  byId('login').reset();
+  byId('connection').textContent = '';
+  for (const form of forms) {
+    form.reset();
+    delete form.dataset.dirty;
+    delete form.dataset.revision;
+  }
+  byId('filters').reset();
+  byId('items').replaceChildren();
+  for (const id of ['mpStatus','result','page','published','schedule','giftStatus','price','methods',
+                    'accounts','active','orders','pending','reviews','cancellations','tickets']) {
+    byId(id).textContent = '';
+  }
+  byId('panel').hidden = byId('logout').hidden = true;
+  byId('access').hidden = false;
+  setLogin(true);
+}
+
+function expire() {
+  signOut();
+  feedback('Sessão administrativa encerrada. Entre novamente.');
+}
+
+async function request(action, data = {}) {
   const attempt = generation;
   try {
-    const result = await api('admin/' + action, data);
+    const result = await api('admin/' + action, {...data, compact:true},
+      ['dashboard','queue'].includes(action) && typeof window.AbortSignal?.timeout === 'function'
+        ? AbortSignal.timeout(12000) : undefined);
     if (attempt !== generation) throw Error('A sessão foi atualizada.');
     return result;
   } catch (error) {
-    if (attempt === generation && error.status === 401 && (authenticated || action !== 'state')) signOut();
+    if (attempt === generation && current && error.status === 401) expire();
     throw error;
   }
 }
 
-function reviewOrder(order, type) {
-  review = {id:order.id, type, payment:order.payment, reason:order.reason};
-  const pix = type === 'confirm';
-  const ticket = type === 'respond';
-  const resolve = type === 'resolve';
-  byId('reviewForm').reset();
-  byId('reviewForm').querySelector('.error').textContent = '';
-  byId('reviewTitle').textContent = pix ? 'Confirmar Pix' : 'Responder à solicitação';
-  byId('orderInfo').textContent = ticket ? order.login + ' · ' + order.topic + ' · ' + order.message
-    : order.login + ' · ' + money(order.amount) + ' · ' + order.id;
-  byId('reviewLabel').querySelector('span').textContent = pix
-    ? 'Confira o crédito no extrato e informe a referência única da transferência.'
-    : 'Resposta para o cliente após conferir o cancelamento e o estorno. A resposta encerra pedidos ainda não pagos.';
-  byId('reply').minLength = pix ? 6 : 1;
-  byId('reply').maxLength = pix ? 128 : 500;
-  byId('reviewSubmit').textContent = pix ? 'Confirmar e ativar' : 'Registrar resposta';
-  byId('reviewLabel').hidden = byId('reply').disabled = resolve;
-  if (ticket) byId('reviewLabel').querySelector('span').textContent = 'Resposta visível para o titular da conta';
-  if (resolve) {
-    byId('reviewTitle').textContent = 'Concluir conferência';
-    byId('orderInfo').textContent = order.reason + ' · Pagamento ' + order.payment + ' · Pedido ' + order.id +
-      '. Confirme somente após conciliar o pagamento no provedor. Pedidos não pagos serão encerrados. Esta ação não executa estornos nem modifica períodos já concedidos.';
-    byId('reviewSubmit').textContent = 'Marcar como conferido';
+function loadForm(form) {
+  for (const input of form.elements) {
+    if (!input.name) continue;
+    const value = current.settings[input.name];
+    if (input.type === 'checkbox') input.checked = value;
+    else input.value = input.name === 'price' ? (value / 100).toFixed(2) : value;
   }
-  byId('review').showModal();
+  form.dataset.revision = current.settings.revision;
+  delete form.dataset.dirty;
 }
-function render(data, loadSettings = false) {
-  if (!Number.isFinite(data.sessionSeconds) || data.sessionSeconds <= 0) {
+
+function render(data, saved) {
+  if (!data.offer || !data.counts || !Number.isFinite(data.sessionSeconds) || data.sessionSeconds <= 0) {
     signOut();
-    feedback('Sessão indisponível. Confira a versão do servidor e entre novamente.');
-    return;
+    throw Error('Confira a versão do servidor antes de continuar.');
   }
-  authenticated = true;
+  const previous = current?.settings.revision;
+  current = data;
   clearTimeout(sessionTimer);
   validUntil = Date.now() + data.sessionSeconds * 1000;
   sessionTimer = setTimeout(expire, data.sessionSeconds * 1000);
-  byId('login').hidden = true;
-  byId('panel').hidden = false;
+  byId('access').hidden = true;
+  byId('panel').hidden = byId('logout').hidden = false;
   byId('login').reset();
-  if (loadSettings) {
-    revision = data.settings.revision;
-    for (const [key, value] of Object.entries(data.settings)) {
-      const input = byId('loja').elements.namedItem(key);
-      if (!input) continue;
-      if (input.type === 'checkbox') input.checked = value;
-      else input.value = key === 'price' ? (value / 100).toFixed(2) : value;
+  const offer = data.offer;
+  for (const [id,value] of Object.entries(data.counts)) byId(id).textContent = value;
+  byId('price').textContent = money(offer.price);
+  byId('methods').textContent = [offer.manual && 'Pix manual',offer.automatic && 'Mercado Pago']
+    .filter(Boolean).join(' · ') || 'Novas vendas em pausa';
+  byId('giftStatus').textContent = offer.donation ? 'Doações disponíveis' : 'Doações em pausa';
+  byId('published').textContent = offer.notice || 'Nenhum aviso publicado.';
+  byId('schedule').textContent = offer.maintenance;
+  byId('mpStatus').textContent = data.mpReady
+    ? (data.testMode ? 'Ambiente de teste' : 'Produção') + ' · Credenciais configuradas. Confira o webhook antes de vender.'
+    : 'Configure as credenciais e a URL pública no servidor antes de habilitar este meio.';
+  for (const form of forms) {
+    if (!form.dataset.dirty || saved === form.dataset.section) loadForm(form);
+    else if (saved && Number(form.dataset.revision) === previous) {
+      // O salvamento local mudou somente a outra seção.
+      form.dataset.revision = data.settings.revision;
     }
-    byId('mpStatus').textContent = data.mpReady
-      ? 'Credenciais configuradas · ' + (data.testMode ? 'Modo de teste' : 'Produção') + '. A confirmação depende do webhook.'
-      : 'Configure as credenciais e a URL pública no servidor para habilitar o checkout.';
   }
-  const sales = byId('salesList');
-  const tickets = byId('supportList');
-  sales.replaceChildren();
-  tickets.replaceChildren();
-  const pending = data.orders.filter(order => order.requested && !order.answered);
-  const inbox = byId('ticketList');
-  inbox.replaceChildren();
-  for (const item of data.tickets) {
-    const card = element('article',undefined,'card order');
-    card.append(element('h3',item.topic + ' · ' + item.login),
-      element('small',when(item.created) + ' · ' + item.id),element('p',item.message));
-    if (item.answered) card.append(element('strong','Resposta enviada em ' + when(item.answered)),element('p',item.response));
-    else card.append(actionButton('Responder', () => reviewOrder(item,'respond')));
-    inbox.append(card);
-  }
-  if (!inbox.childElementCount) inbox.append(element('p','Nenhum chamado registrado.'));
-  const alerts = byId('paymentReviews');
-  alerts.replaceChildren();
-  const flagged = new Set();
-  for (const item of data.reviews) {
-    flagged.add(item.id);
-    const card = element('article',undefined,'card order');
-    card.append(element('h3',item.reason),element('p',when(item.created) + ' · Pedido ' + item.id +
-      ' · Pagamento ' + item.payment),actionButton('Concluir conferência', () => reviewOrder(item,'resolve')));
-    alerts.append(card);
-  }
-  const count = pending.length + data.tickets.filter(item => !item.answered).length;
-  byId('summary').textContent = data.accounts + ' contas · ' + data.orders.length + ' pedidos · ' + count + ' solicitações em aberto · ' + data.reviews.length + ' pagamentos para conferir';
-  for (const order of data.orders) {
-    const box = element('article', undefined, 'card order');
-    const actions = element('div', undefined, 'actions');
-    const title = order.login + ' · ' + money(order.amount) + (order.mp ? ' · Mercado Pago' : ' · Pix manual');
-    box.append(element('span',order.paid ? 'Pago' : order.closed ? 'Encerrado' : 'Pendente','eyebrow'),
-      element('h3',title), element('p',order.id + ' · ' + when(order.created)));
-    if (!order.paid && !order.closed && !order.requested && !flagged.has(order.id)) {
-      if (order.mp) {
-        actions.append(actionButton('Gerar ou consultar link de pagamento', async () => {
-          const result = await request('checkout',{id:order.id});
-          if (!authenticated) return;
-          const link = element('a','Abrir checkout gerado');
-          link.href = result.checkout;
-          link.target = '_blank';
-          link.rel = 'noopener';
-          actions.replaceChildren(link, actionButton('Copiar link', async () => {
-            await navigator.clipboard.writeText(result.checkout);
-            feedback('Link de pagamento copiado.');
-          }));
-        }));
-      } else {
-        actions.append(actionButton('Confirmar Pix', () => reviewOrder(order,'confirm')));
-      }
-    }
-    if (order.requested) {
-      const ticket = element('article',undefined,'card order');
-      ticket.append(element('h3',title), element('p','Protocolo ' + order.id + ' · ' + when(order.requested)),
-        element('p',order.paid ? 'Pago em ' + when(order.paid) : 'Sem confirmação de pagamento'));
-      if (order.answered) ticket.append(element('p',order.response));
-      else ticket.append(actionButton('Responder', () => reviewOrder(order,'answer')));
-      tickets.append(ticket);
-      box.append(element('p',order.answered ? 'Atendimento concluído' : 'Cancelamento solicitado'));
-    }
-    box.append(actions);
-    sales.append(box);
-  }
-  if (!tickets.childElementCount) tickets.append(element('p','Nenhuma solicitação recebida.'));
-  if (!sales.childElementCount) sales.append(element('p','Nenhum pedido recebido.'));
-  showTab();
 }
 
-byId('login').onsubmit = handle(async () => {
-  generation++;
-  const key = byId('login').elements.namedItem('key');
-  const secret = key.value.trim();
-  key.value = '';
-  render(await request('login',{key:secret}),true);
+for (const a of sections) byId('mobileNav').add(new Option(a.textContent.trim(),a.hash));
+byId('mobileNav').onchange = event => { location.hash = event.target.value; };
+
+function selectPage(preferPending = false) {
+  if (!current) return;
+  serial++;
+  const link = sections.find(a => a.hash === location.hash) || sections[0];
+  tab = link.hash.slice(1);
+  byId('mobileNav').value = link.hash;
+  for (const a of sections) {
+    if (a === link) a.setAttribute('aria-current','page');
+    else a.removeAttribute('aria-current');
+  }
   feedback('');
+  byId('heading').textContent = link.textContent.trim();
+  byId('overview').hidden = tab !== 'inicio';
+  byId('settings').hidden = !forms.some(form => form.dataset.section === tab);
+  for (const form of forms) form.hidden = form.dataset.section !== tab;
+  byId('queue').hidden = !Object.hasOwn(queues,tab);
+  byId('items').replaceChildren();
+  byId('query').value = '';
+  if (!byId('queue').hidden) {
+    byId('hint').textContent = queues[tab];
+    const options = byId('status');
+    options.replaceChildren(new Option('Todas','all'));
+    byId('statusLabel').hidden = tab === 'revisao';
+    if (tab !== 'revisao') {
+      options.add(new Option(tab === 'vendas' ? 'Aguardando pagamento' : 'Em aberto','pending'));
+      if (tab === 'vendas') options.add(new Option('Pagos','paid'));
+      options.add(tab === 'vendas' ? new Option('Encerrados','closed') : new Option('Respondidos','answered'));
+      if (preferPending) options.value = 'pending';
+    }
+    loadQueue(1);
+  }
+  byId('heading').focus({preventScroll:true});
+  window.scrollTo(0,0);
+}
+
+async function loadQueue(number) {
+  const id = ++serial;
+  const filter = {queue:tab, page:number, search:byId('query').value.trim(), status:byId('status').value};
+  byId('result').textContent = 'Consultando…';
+  byId('items').replaceChildren();
+  byId('pages').hidden = true;
+  try {
+    const data = await request('queue',filter);
+    if (id !== serial) return;
+    page = data.page;
+    for (const item of data.items) byId('items').append(entry(item));
+    const start = (page - 1) * data.size + 1;
+    byId('result').textContent = data.total
+      ? start + ' a ' + (start + data.items.length - 1) + ' de ' + data.total
+      : 'Nenhum registro encontrado.';
+    byId('pages').hidden = data.total <= data.size;
+    byId('previous').disabled = page === 1;
+    byId('next').disabled = page * data.size >= data.total;
+    byId('page').textContent = page + ' / ' + Math.ceil(data.total / data.size);
+  } catch (error) {
+    if (id === serial) byId('result').textContent = error.message + ' Use Buscar para tentar novamente.';
+  }
+}
+
+function openReview(action, data, title, detail, label, submit) {
+  clearReview();
+  review = {action,data};
+  byId('reviewTitle').textContent = title;
+  byId('detail').textContent = detail;
+  byId('replyLabel').hidden = byId('reply').disabled = !label;
+  byId('replyLabel').querySelector('span').textContent = label || '';
+  byId('reply').minLength = action === 'confirm' ? 6 : 1;
+  byId('reply').maxLength = action === 'confirm' ? 128 : 500;
+  byId('submitReview').textContent = submit;
+  byId('review').showModal();
+}
+
+function entry(item) {
+  const card = element('article',undefined,'card order');
+  const title = tab === 'suporte' ? item.topic + ' · ' + item.login
+    : item.login + ' · ' + money(item.amount) + ' · ' + (item.mp || item.payment ? 'Mercado Pago' : 'Pix manual');
+  const detail = title + '\n' + item.id + ' · ' + when(tab === 'atendimento' ? item.requested : item.created);
+  const actions = element('div',undefined,'actions');
+  function button(action, name, note, label, submit) {
+    const btn = actionButton(name, () => openReview(action,
+      {id:item.id,payment:item.payment,reason:item.reason}, name, detail + '\n' + note, label, submit));
+    btn.setAttribute('aria-label',name + ' · ' + item.login + ' · ' + item.id);
+    actions.append(btn);
+  }
+  const status = item.paid ? 'Pago' : item.closed ? 'Encerrado' : 'Pendente';
+  card.append(element('span',tab === 'vendas' ? status : tab === 'revisao' ? 'Conferir pagamento'
+    : item.answered ? 'Respondido' : 'Em aberto','eyebrow'),
+    element('h3',title), element('small',item.id + ' · ' + when(tab === 'atendimento' ? item.requested : item.created)));
+  if (tab === 'vendas') {
+    if (item.paid) card.append(element('p','Pago em ' + when(item.paid)));
+    if (item.review) card.append(element('p','Pagamento em conferência.'));
+    if (item.requested) card.append(element('p',item.answered ? 'Cancelamento respondido.' : 'Cancelamento solicitado.'));
+    if (!item.paid && !item.closed && !item.review && !item.requested) {
+      if (item.mp) button('checkout','Gerar ou consultar link','Use apenas para este pedido.',null,'Obter link');
+      else button('confirm','Confirmar Pix','Confira o valor e o destinatário no extrato.',
+        'Referência bancária única (6 a 128 caracteres)','Confirmar e ativar');
+    }
+  } else if (tab === 'revisao') {
+    const note = item.reason + ' · Pagamento ' + item.payment;
+    card.append(element('p',note));
+    button('resolve','Concluir conferência', note + '\nConfirme somente após conciliar no provedor. Encerra o pedido se ainda não pago. Não faz estorno nem remove dias de acesso.',null,'Marcar como conferido');
+  } else {
+    const ticket = tab === 'suporte';
+    const note = ticket ? item.message : item.paid ? 'Pago em ' + when(item.paid) : 'Sem pagamento confirmado.';
+    card.append(element('p',note));
+    if (item.answered) card.append(element('strong','Resposta de ' + when(item.answered)),element('p',item.response));
+    else button(ticket ? 'respond' : 'answer','Responder',ticket ? note :
+      note + '\nConfira o estorno e encerre o link de pagamento no provedor quando necessário. Ao responder, o pedido ainda não pago será encerrado.',
+      'Resposta ao cliente (até 500 caracteres)','Enviar resposta');
+  }
+  card.append(actions);
+  return card;
+}
+
+async function checkConnection() {
+  const id = ++generation;
+  setLogin(false);
+  byId('retry').hidden = true;
+  const status = byId('connection');
+  status.classList.remove('offline');
+  status.textContent = 'Verificando conexão…';
+  try {
+    render(await request('dashboard'));
+    selectPage();
+  } catch (error) {
+    if (id !== generation) {
+      if (!current) feedback(error.message);
+      return;
+    }
+    if (error.status === 401 && error.code === 'admin_login_required') {
+      status.textContent = 'Conexão disponível.';
+      setLogin(true);
+    } else {
+      status.classList.add('offline');
+      status.textContent = error.status === 401 || error.status === 404
+        ? 'Versões incompatíveis. Atualize o servidor e recarregue o painel.'
+        : 'Não foi possível consultar o servidor. ' + error.message;
+      byId('retry').hidden = false;
+    }
+  }
+}
+
+byId('retry').onclick = handle(checkConnection);
+byId('login').onsubmit = handle(async () => {
+  const key = byId('loginKey').value.trim();
+  byId('loginKey').value = '';
+  render(await request('login',{key}));
+  selectPage();
 });
 byId('logout').onclick = handle(async () => {
-  await request('logout');
-  signOut();
-  feedback('Sessão encerrada.');
-});
-byId('loja').onsubmit = handle(async () => {
-  const data = {revision};
-  for (const input of byId('loja').elements) {
-    if (!input.name) continue;
-    data[input.name] = input.type === 'checkbox' ? input.checked : input.value.trim();
+  try {
+    await request('logout');
+    feedback('Sessão encerrada.');
+  } catch (error) {
+    feedback('O painel foi fechado, mas a saída no servidor não foi confirmada. Feche o navegador e confira a sessão quando a conexão voltar.');
+  } finally {
+    signOut();
   }
-  data.price = Math.round(Number(data.price) * 100);
-  data.key = byId('saveKey').value.trim();
-  byId('saveKey').value = '';
-  const saved = await request('save',data);
-  if (!authenticated) return;
-  render(saved,true);
-  feedback('Alterações salvas. As próximas consultas do portal já usam a nova configuração.');
 });
+
+for (const form of forms) {
+  form.oninput = () => { form.dataset.dirty = '1'; };
+  form.onsubmit = event => {
+    event.preventDefault();
+    const data = {revision:Number(form.dataset.revision), section:form.dataset.section};
+    const lines = [];
+    for (const input of form.elements) {
+      const name = input.name;
+      if (!name) continue;
+      let value = input.type === 'checkbox' ? input.checked : input.value.trim();
+      if (name === 'price') value = Math.round(Number(value)*100);
+      data[name] = value;
+      if (value === current.settings[name]) continue;
+      const display = name === 'price' ? money(value) : typeof value === 'boolean' ? (value ? 'Sim' : 'Não') : value || '(remover)';
+      lines.push(labels[name] + ' · ' + display);
+    }
+    if (data.revision !== current.settings.revision) {
+      feedback('Esta seção está desatualizada. Descarte as edições e confira os valores salvos.');
+      return;
+    }
+    if (!lines.length) return feedback('Nenhuma alteração para salvar.');
+    openReview('save',data,'Revisar alterações',lines.join('\n') + '\n\nOs pedidos anteriores mantêm as condições originais.',null,'Salvar alterações');
+  };
+}
+
+byId('undo').onclick = () => {
+  loadForm(forms.find(form => form.dataset.section === tab));
+  feedback('Valores restaurados. Use Atualizar para consultar a última versão.');
+};
+byId('review').oncancel = event => { if (saving) event.preventDefault(); };
+byId('review').onclose = clearReview;
 byId('reviewForm').onsubmit = handle(async () => {
-  const value = byId('reply').value;
-  const body = review.type === 'confirm' ? {reference:value} : {response:value};
+  const {action,data} = review;
   const key = byId('reviewKey').value.trim();
   byId('reviewKey').value = '';
-  const result = await request(review.type,{id:review.id, payment:review.payment, reason:review.reason, key,...body});
+  const extra = {};
+  if (action === 'confirm') extra.reference = byId('reply').value.trim();
+  if (action === 'answer' || action === 'respond') extra.response = byId('reply').value;
+  saving = true;
+  let response;
+  try {
+    response = await request(action,{...data,...extra,key});
+  } finally {
+    saving = false;
+  }
   byId('review').close();
-  if (authenticated) render(result);
+  if (action === 'checkout') {
+    const destination = new URL(response.checkout);
+    if (destination.protocol !== 'https:' || destination.username || destination.password ||
+        !['www.mercadopago.com.br','sandbox.mercadopago.com.br'].includes(destination.host)) {
+      throw Error('O endereço do checkout não pôde ser confirmado.');
+    }
+    const link = element('a','Abrir checkout no Mercado Pago','button');
+    link.href = destination.href;
+    link.target = '_blank';
+    link.rel = 'noopener';
+    const copy = actionButton('Copiar link', async () => {
+      await navigator.clipboard.writeText(destination.href);
+      feedback('Link de pagamento copiado.');
+    });
+    const box = element('article',undefined,'card order');
+    box.append(element('h3','Pedido ' + data.id),link,copy);
+    byId('items').prepend(box);
+    link.focus();
+    return;
+  }
+  render(response,data.section);
+  if (!byId('queue').hidden) await loadQueue(page);
+  if (current) feedback(action === 'save' ? 'Alterações salvas. O portal usa os novos dados na próxima consulta.' : 'Registro atualizado.');
 });
-for (const button of document.querySelectorAll('[data-refresh]')) {
-  button.onclick = handle(async () => {
-    const result = await request('state');
-    if (authenticated) render(result);
-  });
+
+byId('refresh').onclick = handle(async () => {
+  const snapshot = current;
+  const data = await request('dashboard');
+  if (snapshot !== current) return;
+  render(data);
+  if (!byId('queue').hidden) await loadQueue(page);
+  if (current) feedback(forms.some(f => f.dataset.dirty) ? 'Dados atualizados. Edições locais preservadas.' : 'Dados atualizados.');
+});
+byId('filters').onsubmit = handle(() => loadQueue(1));
+byId('status').onchange = () => loadQueue(1);
+for (const [id,step] of [['previous',-1],['next',1]]) {
+  byId(id).onclick = () => {
+    loadQueue(page + step);
+    byId('heading').focus();
+  };
 }
-function expire() {
-  signOut();
-  feedback('Sua sessão administrativa expirou. Entre novamente.');
+for (const link of document.querySelectorAll('[data-pending]')) {
+  link.onclick = event => {
+    pendingFilter = !(event.ctrlKey || event.metaKey || event.shiftKey);
+  };
 }
-byId('review').onclose = () => byId('reviewForm').reset();
+window.addEventListener('hashchange', () => {
+  selectPage(pendingFilter);
+  pendingFilter = false;
+});
 window.addEventListener('pagehide', signOut);
 window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) {
-    byId('saveKey').value = byId('reviewKey').value = '';
-  } else if (authenticated && Date.now() >= validUntil) expire();
+  if (document.hidden) byId('loginKey').value = byId('reviewKey').value = '';
+  else if (current && Date.now() >= validUntil) expire();
 });
-window.addEventListener('hashchange', showTab);
-request('state').then(data => render(data,true)).catch(error => {
-  if (!authenticated && error.status !== 401) feedback(error.message);
-});
+checkConnection();

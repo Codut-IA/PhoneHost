@@ -5,7 +5,7 @@ export async function onRequest({request, env}) {
   if (request.method !== 'POST') return fail(405,'Use POST.');
   if (!webhook && (request.headers.get('Origin') !== url.origin || request.headers.get('X-PhoneHost') !== 'client'))
     return fail(403,'Origem inválida.');
-  if (!/^\/api\/(mp-webhook|shop|tickets|support|contract|admin\/(?:login|state|save|confirm|answer|respond|resolve|checkout|logout)|state|login|register|logout|buy|cancel|read|delete|save)$/.test(url.pathname))
+  if (!/^\/api\/(mp-webhook|shop|tickets|support|contract|admin\/(?:login|state|dashboard|queue|save|confirm|answer|respond|resolve|checkout|logout)|state|login|register|logout|buy|cancel|read|delete|save)$/.test(url.pathname))
     return fail(404,'Rota desconhecida.');
   if (!webhook && request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json')
     return fail(415,'Use o formato JSON.');
@@ -28,6 +28,9 @@ export async function onRequest({request, env}) {
     const resp = await fetch(upstream.origin+url.pathname+(webhook ? url.search : ''),{
       method:'POST',headers,body:request.body,redirect:'manual'
     });
+    if (url.pathname === '/api/admin/dashboard' && resp.status === 404) {
+      return fail(502,'Confira a versão do servidor e a conexão do túnel.');
+    }
     if (url.pathname === '/api/state' && resp.status === 404) {
       return fail(502,'Não foi possível consultar a conta. Tente novamente em instantes.');
     }

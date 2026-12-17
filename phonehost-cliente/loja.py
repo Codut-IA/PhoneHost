@@ -84,12 +84,26 @@ def public(config):
     return info
 
 
+SECTIONS = {
+    "loja": ("price", "manual", "pix", "recipient", "automatic"),
+    "fornecedor": ("supplier", "document", "email", "address"),
+    "apoio": ("donations", "giftKey", "giftRecipient"),
+    "avisos": ("maintenance", "notice"),
+}
+
+
 def save_settings(c, data):
     config = settings(c)
     if data.get("revision") != config["revision"]:
         reject(409, "Configuração alterada em outra sessão. Recarregue antes de salvar.")
     config.pop("revision")
-    for key, previous in config.items():
+    # O formulário antigo ainda envia a configuração inteira. No painel novo,
+    # apenas os campos da seção escolhida podem ser alterados.
+    section = data.get("section")
+    if "section" in data and (not isinstance(section, str) or section not in SECTIONS):
+        reject(400, "Seção inválida.")
+    for key in SECTIONS[section] if section else config:
+        previous = config[key]
         value = data.get(key)
         if type(value) is not type(previous):
             reject(400, "Preencha os campos da configuração.")
@@ -106,13 +120,15 @@ def save_settings(c, data):
         reject(400, "Informe um e-mail válido.")
     if config["document"] and not re.fullmatch(r"\d{11}|[A-Za-z0-9]{12}\d{2}", re.sub(r"[./\s-]", "", config["document"])):
         reject(400, "Confira o CPF ou CNPJ do fornecedor.")
-    if config["automatic"] and not mp.ready():
+    if section in (None, "loja") and config["automatic"] and not mp.ready():
         reject(409, "Conclua a configuração do Mercado Pago no servidor.")
     if config["manual"] and not (config["pix"] and config["recipient"]):
         reject(400, "Informe chave Pix e titular para vendas.")
     if config["donations"] and not (config["giftKey"] and config["giftRecipient"]):
         reject(400, "Informe a chave Pix e o titular para doações.")
-    if (config["automatic"] or config["manual"] or config["donations"]) and not all(
+    needs_identity = (section in (None, "fornecedor", "loja") and (config["automatic"] or config["manual"])
+                      or section in (None, "fornecedor", "apoio") and config["donations"])
+    if needs_identity and not all(
             config[k] for k in ("supplier", "document", "address", "email")):
         reject(400, "Complete a identificação pública do fornecedor antes de ativar os recebimentos.")
     c.execute("UPDATE shop SET settings=?, revision=revision+1 WHERE id=1", (json.dumps(config),))
@@ -259,6 +275,76 @@ def open_ticket(c, uid, data, now):
     return {"id": ticket}
 
 
+def dashboard(c, seconds):
+    config = settings(c)
+    offer = public(config)
+    # A mesma projeção usada em /api/shop, incluindo os bloqueios de venda.
+    counts = c.execute("""
+        SELECT (SELECT count(*) FROM users) AS accounts,
+               (SELECT count(*) FROM users WHERE expires>?) AS active,
+               (SELECT count(*) FROM orders) AS orders,
+               (SELECT count(*) FROM orders o WHERE o.paid IS NULL AND o.closed IS NULL
+                AND NOT EXISTS(SELECT 1 FROM withdrawals w WHERE w.id=o.id)
+                AND NOT EXISTS(SELECT 1 FROM payment_review p WHERE p.id=o.id AND p.resolved IS NULL)) AS pending,
+               (SELECT count(*) FROM withdrawals WHERE answered IS NULL) AS cancellations,
+               (SELECT count(*) FROM support_requests WHERE answered IS NULL) AS tickets,
+               (SELECT count(*) FROM payment_review WHERE resolved IS NULL) AS reviews
+    """, (int(time.time()),)).fetchone()
+    return dict(settings=config, offer=offer, counts=dict(counts), mpReady=mp.ready(),
+                testMode=mp.TEST, sessionSeconds=seconds)
+
+
+def queue(c, data):
+    """Consulta paginada só para a sessão administrativa. SQL fixo por fila."""
+    queue_name = data.get("queue")
+    page = data.get("page", 1)
+    search = data.get("search", "")
+    status = data.get("status", "all")
+    if (type(page) is not int or not 1 <= page <= 100000000 or
+            not isinstance(search, str) or len(search) > 64 or not isinstance(status, str)):
+        reject(400, "Confira os filtros de busca.")
+    params = {"query": search.strip().lower()}
+    filters = {"all": "1"}
+    if queue_name in ("vendas", "atendimento"):
+        columns = """o.id,o.created,o.amount,o.paid,o.closed,u.login,m.id AS mp,
+                     w.requested,w.response,w.answered,
+                     EXISTS(SELECT 1 FROM payment_review p WHERE p.id=o.id AND p.resolved IS NULL) AS review"""
+        source = """orders o JOIN users u ON u.id=o.uid
+                    LEFT JOIN mp_orders m ON m.id=o.id LEFT JOIN withdrawals w ON w.id=o.id"""
+        search_by = "instr(u.login,:query) OR instr(o.id,:query)"
+        if queue_name == "vendas":
+            filters.update(pending="o.paid IS NULL AND o.closed IS NULL AND w.id IS NULL AND NOT review",
+                           paid="o.paid IS NOT NULL", closed="o.closed IS NOT NULL")
+            sort = "o.created DESC, o.rowid DESC"
+        else:
+            filters = {"all": "w.id IS NOT NULL", "pending": "w.id IS NOT NULL AND w.answered IS NULL",
+                       "answered": "w.answered IS NOT NULL"}
+            sort = "w.answered IS NULL DESC, w.requested DESC, w.rowid DESC"
+    elif queue_name == "suporte":
+        columns = "s.id,s.topic,s.message,s.created,s.answered,s.response,u.login"
+        source = "support_requests s JOIN users u ON u.id=s.uid"
+        filters.update(pending="s.answered IS NULL", answered="s.answered IS NOT NULL")
+        search_by = "instr(u.login,:query) OR instr(s.id,:query)"
+        sort = "s.answered IS NULL DESC, s.created DESC, s.rowid DESC"
+    elif queue_name == "revisao":
+        columns = "p.id,p.payment,p.reason,p.created,u.login,o.amount"
+        source = "payment_review p JOIN orders o ON p.id=o.id JOIN users u ON u.id=o.uid"
+        filters = {"all": "p.resolved IS NULL"}
+        search_by = "instr(u.login,:query) OR instr(p.id,:query) OR instr(p.payment,:query)"
+        sort = "p.created DESC, p.rowid DESC"
+    else:
+        reject(400, "Fila inválida.")
+    if status not in filters:
+        reject(400, "Filtro inválido.")
+    sql = f"SELECT {columns} FROM {source} WHERE ({filters[status]}) AND ({search_by})"
+    total = c.execute(f"SELECT count(*) FROM ({sql})", params).fetchone()[0]
+    size = 10
+    page = min(page, max(1, (total + size - 1) // size))
+    params["offset"] = (page - 1) * size
+    rows = c.execute(f"{sql} ORDER BY {sort} LIMIT {size} OFFSET :offset", params)
+    return dict(items=[dict(row) for row in rows], page=page, size=size, total=total)
+
+
 def admin(c, action, data, env, headers, week, secure):
     now = int(time.time())
     manager = c.execute("SELECT * FROM managers WHERE id=1").fetchone()
@@ -281,7 +367,9 @@ def admin(c, action, data, env, headers, week, secure):
             c.execute("UPDATE managers SET session=NULL, expires=NULL")
             headers.append(("Set-Cookie", "vereda_admin=; Max-Age=0"+attrs))
             return {}
-        if action in ("admin/save", "admin/confirm", "admin/answer", "admin/respond", "admin/resolve"):
+        if action == "admin/queue":
+            return queue(c, data)
+        if action in ("admin/checkout", "admin/save", "admin/confirm", "admin/answer", "admin/respond", "admin/resolve"):
             verify_manager_key(c, manager, data, now)
         if action == "admin/save":
             save_settings(c, data)
@@ -315,8 +403,11 @@ def admin(c, action, data, env, headers, week, secure):
             if not row:
                 reject(409, "Escolha um pedido pendente do Mercado Pago.")
             return checkout(c, row)
-        elif action != "admin/state":
+        elif action not in ("admin/state", "admin/dashboard"):
             reject(404, "Ação desconhecida.")
+    seconds = 1800 if action == "admin/login" else max(0, manager["expires"] - int(time.time()))
+    if action == "admin/dashboard" or data.get("compact") is True:
+        return dashboard(c, seconds)
     orders = c.execute("""SELECT o.id,o.created,o.amount,o.paid,o.closed,u.login,m.id AS mp,
                                  w.requested,w.response,w.answered
                           FROM orders o JOIN users u ON u.id=o.uid
@@ -329,5 +420,5 @@ def admin(c, action, data, env, headers, week, secure):
     reviews = c.execute("SELECT payment,id,reason,created FROM payment_review WHERE resolved IS NULL ORDER BY created DESC")
     return dict(settings=settings(c), orders=[dict(row) for row in orders],
                 tickets=[dict(row) for row in tickets], reviews=[dict(row) for row in reviews],
-                sessionSeconds=1800 if action == "admin/login" else max(0, manager["expires"]-int(time.time())),
+                sessionSeconds=seconds,
                 mpReady=mp.ready(), testMode=mp.TEST, accounts=c.execute("SELECT count(*) FROM users").fetchone()[0])

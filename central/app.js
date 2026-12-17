@@ -21,6 +21,7 @@ async function api(action, data = {}, signal) {
   if (!response.ok) {
     const error = Error(result.error || 'Falha na solicitação.');
     error.status = response.status;
+    error.code = result.code;
     throw error;
   }
   return result;

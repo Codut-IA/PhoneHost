@@ -211,3 +211,74 @@ class ShopTests(unittest.TestCase):
                 mp.reconcile(c,"890",app.WEEK)
             self.assertEqual(self.call("admin/state",cookie=self.manager)["reviews"],[])
             self.assertEqual(self.call("state",cookie=self.customer)["expires"],0)
+
+    def test_dashboard_sections_and_contract(self):
+        denied = self.call("admin/dashboard",cookie=self.customer,status=401)
+        self.assertEqual(denied["code"],"admin_login_required")
+        self.assertNotIn("settings",denied)
+        self.call("admin/queue",dict(queue="suporte"),self.customer,401)
+        order = self.call("buy",self.save(),self.customer)["id"]
+        old = self.call("state",cookie=self.customer)["orders"][0]
+        form = dict(section="avisos",revision=self.config["revision"],compact=True,
+                    maintenance="Diariamente às 4h",notice="Aviso",price=100,pix="ignorar")
+        self.call("admin/save",dict(form,key=""),self.manager,403)
+        result = self.call("admin/save",form,self.manager)
+        self.assertNotIn("orders",result)
+        self.assertNotIn("tickets",result)
+        self.assertEqual(result["counts"]["pending"],1)
+        self.assertEqual(result["offer"],self.call("shop"))
+        self.assertEqual(result["offer"]["price"],635)
+        self.assertEqual(result["settings"]["pix"],self.config["pix"])
+        self.call("admin/save",form,self.manager,409)
+        self.call("admin/save",dict(form,section="bad",revision=result["offer"]["revision"]),self.manager,400)
+        data = self.call("state",cookie=self.customer)
+        self.assertEqual(data["shop"]["notice"],"Aviso")
+        self.assertEqual(data["shop"]["maintenance"],"Diariamente às 4h")
+        self.assertEqual(data["orders"][0],old)
+        self.assertEqual(data["orders"][0]["id"],order)
+        self.assertNotIn("pix",data["shop"])
+        self.assertNotIn("counts",data["shop"])
+
+    def test_queues_and_expiry(self):
+        with closing(app.db()) as c,c:
+            c.executemany("INSERT INTO orders(id,uid,created,closed) VALUES(?,1,100,101)",
+                          [(f"pedido{i}",) for i in range(21)])
+        order = self.call("buy",self.save(),self.customer)["id"]
+        def queue(**options):
+            return self.call("admin/queue",dict(queue="vendas",**options),self.manager)
+        first = queue()
+        self.assertEqual((first["total"],len(first["items"])),(22,10))
+        self.assertEqual(len(queue(page=3)["items"]),2)
+        self.assertEqual(queue(status="pending")["items"][0]["id"],order)
+        self.assertEqual(queue(search="PEDIDO20")["total"],1)
+        self.assertEqual(queue(search="%")["total"],0)
+        self.assertEqual(queue(search="test1",status="closed")["total"],21)
+        self.call("admin/queue",dict(queue="vendas",page=0),self.manager,400)
+        self.call("admin/queue",dict(queue="suporte",status="paid"),self.manager,400)
+        self.call("cancel",dict(id=order,request=True),self.customer)
+        self.assertEqual(queue(status="pending")["total"],0)
+        self.assertEqual(self.call("admin/queue",dict(queue="atendimento",status="pending"),
+                                   self.manager)["items"][0]["id"],order)
+        with closing(app.db()) as c,c:
+            c.execute("UPDATE managers SET expires=0")
+        self.call("admin/queue",dict(queue="vendas"),self.manager,401)
+        self.assertEqual(self.call("state",cookie=self.customer)["login"],"test1")
+
+    def test_admin_checkout_requires_key_and_uses_order_amount(self):
+        with patch.object(mp,"ready",return_value=True):
+            offer = self.save(automatic=True)
+            with patch.object(mp,"request",side_effect=OSError):
+                self.call("buy",dict(offer,method="automatic"),self.customer,503)
+            order = self.call("state",cookie=self.customer)["orders"][0]["id"]
+            self.save(price=1200)
+            link = "https://www.mercadopago.com.br/test"
+            with patch.object(mp,"request",return_value={"init_point":link}) as provider:
+                self.call("admin/checkout",dict(id=order),self.manager,403)
+                provider.assert_not_called()
+                for _ in range(2):
+                    result = self.call("admin/checkout",dict(id=order,key=self.admin_key),self.manager)
+                    self.assertEqual(result["checkout"],link)
+                self.assertEqual(provider.call_count,1)
+                self.assertEqual(provider.call_args.args[1]["items"][0]["unit_price"],6.35)
+                self.call("cancel",dict(id=order,request=True),self.customer)
+                self.call("admin/checkout",dict(id=order,key=self.admin_key),self.manager,409)

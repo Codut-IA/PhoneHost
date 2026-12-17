@@ -197,7 +197,7 @@ def application(env, respond):
             if not isinstance(data,dict): reject(400,"Dados inválidos.")
             with closing(db()) as c, c:
                 action = path[5:]
-                if action in ("state", "read", "shop", "contract", "tickets", "admin/state"):
+                if action in ("state", "read", "shop", "contract", "tickets", "admin/state", "admin/queue", "admin/dashboard"):
                     c.execute("BEGIN DEFERRED")
                 else:
                     c.execute("BEGIN IMMEDIATE")
@@ -208,7 +208,7 @@ def application(env, respond):
                      "/termos": "termos.html", "/admin": "admin.html"}
             name = pages.get(path, path.removeprefix("/"))
             if name not in {*pages.values(), "app.js", "style.css", "cliente.js", "cliente.css",
-                            "admin.js", "paisagem.js", "marca.svg", "robots.txt"}:
+                            "admin.js", "admin.css", "paisagem.js", "marca.svg", "robots.txt"}:
                 reject(404, "Página não encontrada.")
             raw = (ROOT.parent / "central" / name).read_bytes()
             mime = {"html":"text/html; charset=utf-8", "css":"text/css", "js":"application/javascript",
@@ -216,7 +216,12 @@ def application(env, respond):
             headers.extend([("X-Frame-Options","DENY"), ("Content-Security-Policy",
                 "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'")])
         else: reject(404,"Página não encontrada.")
-    except Problem as e: status,raw=e.status,json.dumps({"error":e.message}).encode()
+    except Problem as e:
+        status = e.status
+        error = {"error": e.message}
+        if path == "/api/admin/dashboard" and status == 401:
+            error["code"] = "admin_login_required"
+        raw = json.dumps(error).encode()
     except (ValueError,TypeError,OverflowError,RecursionError): status,raw=400,b'{"error":"Dados invalidos."}'
     except (sqlite3.Error,OSError): status,raw=503,b'{"error":"Servico indisponivel."}'
     from http import HTTPStatus
@@ -257,5 +262,6 @@ if __name__=="__main__":
         if PUBLIC and (urlsplit(PUBLIC).scheme!="https" or not urlsplit(PUBLIC).hostname or urlsplit(PUBLIC).path):
             parser.error("PHONEHOST_CLIENT_ORIGIN deve ser uma origem HTTPS sem caminho.")
         print(f"Área do cliente em http://127.0.0.1:{PORT}",flush=True)
+        print(f"Administração em http://127.0.0.1:{PORT}/admin", flush=True)
         with make_server("127.0.0.1",PORT,application) as server: server.serve_forever()
 

@@ -28,8 +28,9 @@ def origem_https(valor):
     return "https://" + partes.netloc
 
 
-def testar(origem):
-    requisicao = Request(origem + "/api/state", data=b"{}", headers={
+def testar(origem, admin=False):
+    rota = "/api/admin/dashboard" if admin else "/api/state"
+    requisicao = Request(origem + rota, data=b"{}", headers={
         "Content-Type": "application/json", "X-PhoneHost": "client", "Origin": origem,
     })
     try:
@@ -43,7 +44,10 @@ def testar(origem):
                 corpo = resposta.read(2049)
                 if len(corpo) <= 2048:
                     try:
-                        if json.loads(corpo) == {"error": "Entre na sua conta."}:
+                        dados = json.loads(corpo)
+                        if admin and isinstance(dados, dict) and dados.get("code") == "admin_login_required":
+                            return True, "HTTP 401 · API administrativa reconhecida"
+                        if not admin and dados == {"error": "Entre na sua conta."}:
                             return True, "HTTP 401 · API de clientes reconhecida"
                     except (ValueError, UnicodeError, RecursionError):
                         pass
@@ -70,7 +74,7 @@ class RecursosDoPortal(HTMLParser):
             partes = urlsplit(url)
             nome = partes.path.removeprefix("/")
             if not partes.netloc and not partes.scheme and nome in (
-                    "style.css", "app.js", "cliente.css", "cliente.js", "paisagem.js", "admin.js"):
+                    "style.css", "app.js", "cliente.css", "cliente.js", "paisagem.js", "admin.js", "admin.css"):
                 self.rotas[nome] = "/" + url.removeprefix("/")
 
 
@@ -80,7 +84,7 @@ def verificar_publicacao(site):
     try:
         for pagina in ("index.html", "cliente.html", "sobre.html", "termos.html", "admin.html"):
             recursos.feed((pasta / pagina).read_text(encoding="utf-8"))
-        if not {"cliente.js", "cliente.css", "app.js", "style.css", "admin.js", "paisagem.js"} <= recursos.rotas.keys():
+        if not {"cliente.js", "cliente.css", "app.js", "style.css", "admin.js", "admin.css", "paisagem.js"} <= recursos.rotas.keys():
             print("Confira se a cópia local do portal está completa.")
             return 1
         cliente = build_opener(SemRedirecionamento())
@@ -111,6 +115,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--verificar-publicacao", action="store_true",
                         help="Compara o HTML, o CSS e o JavaScript públicos com central/ nesta cópia do repositório")
+    parser.add_argument("--admin", action="store_true", help="Verifica a API administrativa sem enviar chave")
     parser.add_argument("--tunel", help="Origem HTTPS do túnel em execução")
     parser.add_argument("--site", help="Origem HTTPS do site público")
     parser.add_argument("--porta", type=int, default=os.getenv("PHONEHOST_CLIENT_PORT", "8788"))
@@ -137,12 +142,12 @@ def main():
     etapas = [
         ("Servidor local", local, f"Confira se servidor.py está rodando em {local}."),
         ("Túnel", tunel, f"Confira a URL do túnel ativo e se cloudflared aponta para {local}."),
-        ("Site", site, "Confira PHONEHOST_UPSTREAM e a publicação da rota /api/state no Worker."),
+        ("Site", site, "Confira PHONEHOST_UPSTREAM e a publicação das rotas de API no Worker."),
     ]
     orientacao = None
     for nome, origem, dica in etapas:
         print(f"{nome}: ", end="", flush=True)
-        ok, detalhe = testar(origem)
+        ok, detalhe = testar(origem, admin=True) if args.admin else testar(origem)
         print(detalhe)
         if not ok and orientacao is None:
             orientacao = dica

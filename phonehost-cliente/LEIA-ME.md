@@ -18,11 +18,20 @@ Abra http://127.0.0.1:8788/admin no aparelho. O rodapé das páginas também lev
 
 Complete os dados reais do fornecedor e revise as condições de uso, os prazos de atendimento, os mecanismos de privacidade e as obrigações fiscais e de retenção aplicáveis à operação antes de oferecer o plano. O documento, nome, endereço e e-mail serão publicados. Cada alteração à loja, confirmação manual e resposta de atendimento exige a chave de novo. O campo é limpo após o envio. Use o domínio HTTPS correto e confira o destinatário em cada mudança de Pix.
 
+### Painel em /admin
+
+1. Atualize o servidor Python e publique o Worker da mesma revisão. Confira o túnel com `python diagnostico.py --admin` antes de entrar. A consulta de conexão não envia a chave. Cada etapa deve reconhecer a resposta HTTP 401 da administração. Se aparecer HTTP 503, confira o servidor, a origem HTTPS do túnel e a variável `PHONEHOST_UPSTREAM` no Worker. Use apenas um túnel sob seu controle.
+2. Abra **Visão geral**. No celular, use o seletor **Administração**. O resumo mostra contas, planos ativos, pedidos e pendências. A disponibilidade das vendas é calculada com a mesma configuração da área do cliente.
+3. Complete **Fornecedor** e salve. Em **Plano e pagamentos**, configure o Essencial e escolha os meios disponíveis. Desative ambos para pausar novas compras. Em **Doações**, configure o Pix de apoio separadamente. Em **Avisos**, edite a manutenção diária e o anúncio geral.
+4. Revise o que mudou em cada seção e confirme com a chave. Outras seções permanecem intactas. Se a versão mudou, use **Atualizar**, confira suas edições e descarte apenas a seção desatualizada antes de refazê-la. Reabra o portal para consultar a versão salva.
+5. Use **Pedidos**, **Conferência**, **Cancelamentos** e **Atendimento** para buscar pelo usuário ou protocolo. As listas trazem até dez registros por página. Gerar ou recuperar um link do Mercado Pago exige nova confirmação da chave. Os segredos do provedor ficam no servidor.
+6. Ao terminar, use **Sair**. Se a saída não puder ser confirmada, feche a sessão assim que a conexão voltar ou renove a chave localmente para invalidá-la.
+
 ### Contratos e atendimento
 
 O cadastro registra a versão e a hora do aceite. Em Meus pedidos, **Baixar contrato** inclui as condições da compra e o texto da versão aceita. Pedidos sem versão contratual registrada mostram apenas o resumo. O servidor preserva a versão 1.0 e arquiva o texto das novas versões no banco. Ao atualizar os termos, altere juntos a versão em `termos.py`, o título em `central/termos.html` e as referências em `central/cliente.html`. Uma versão com texto divergente impede a inicialização para preservar as cópias anteriores.
 
-Acompanhe **Atendimento**, **Cancelamentos** e os avisos de conferência em **Pedidos**. Responda às demandas de consumo em até cinco dias, com tratamento imediato dos pedidos de arrependimento. Para acesso aos dados pessoais, forneça a confirmação simplificada de imediato ou a declaração completa em até 15 dias, conforme o caso. Verifique a identidade antes de transmitir dados ou processar exclusões. A resposta no painel não executa a exclusão de uma conta nem um estorno. Registre o encaminhamento e cumpra o pedido pelos meios adequados.
+Acompanhe **Atendimento**, **Cancelamentos** e a fila **Conferência**. Responda às demandas de consumo em até cinco dias, com tratamento imediato dos pedidos de arrependimento. Para acesso aos dados pessoais, forneça a confirmação simplificada de imediato ou a declaração completa em até 15 dias, conforme o caso. Verifique a identidade antes de transmitir dados ou processar exclusões. A resposta no painel não executa a exclusão de uma conta nem um estorno. Registre o encaminhamento e cumpra o pedido pelos meios adequados.
 
 Em caso de possível incidente com dados pessoais, restrinja o acesso afetado e registre fatos, horário da ciência, dados envolvidos, medidas tomadas e avaliação do risco. Se houver risco ou dano relevante, comunique à ANPD e aos titulares nos prazos aplicáveis. O prazo geral é de três dias úteis contados do conhecimento pelo controlador de que o incidente afetou dados pessoais. Confira as regras específicas da operação na [orientação da ANPD](https://www.gov.br/anpd/pt-br/anpd/canais_atendimento/agente-de-tratamento/comunicado-de-incidente-de-seguranca-cis).
 
@@ -61,7 +70,7 @@ Use o endereço HTTPS para entrar quando essa variável estiver definida. A pág
 
 Em outra sessão do Termux, com servidor e túnel em execução, abra a pasta `phonehost-cliente` e execute `python diagnostico.py`. Cole a origem HTTPS do túnel em uso e a origem HTTPS do site quando solicitado. O comando também aceita `--tunel`, `--site` e `--porta` ou as variáveis de ambiente do servidor.
 
-Cada etapa consulta /api/state sem credenciais. HTTP 401 com a mensagem de login do PhoneHost confirma o caminho até a API. Compare as três linhas para identificar o primeiro trecho a conferir. O diagnóstico termina após o teste e não cria contas nem pedidos.
+Cada etapa consulta /api/state sem credenciais. HTTP 401 com a mensagem de login da Vereda confirma o caminho até a API. Compare as três linhas para identificar o primeiro trecho a conferir. O diagnóstico termina após o teste e não cria contas nem pedidos.
 
 ## Medir o servidor no Termux
 
