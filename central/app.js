@@ -3,13 +3,13 @@ const byId = id => document.getElementById(id);
 const money = cents => (cents / 100).toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
 const when = seconds => new Date(seconds * 1000).toLocaleString('pt-BR', {timeZone:'America/Sao_Paulo'});
 
-async function api(action, data = {}) {
+async function api(action, data = {}, signal) {
   let response;
   try {
     response = await fetch('/api/' + action, {
       method: 'POST', credentials: 'same-origin', cache: 'no-store',
       headers: {'Content-Type':'application/json', 'X-PhoneHost':'client'},
-      body: JSON.stringify(data)
+      body: JSON.stringify(data), signal
     });
   } catch {
     throw Error('Confira a conexão e tente novamente.');

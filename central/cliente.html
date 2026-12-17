@@ -41,6 +41,8 @@
         <form method="post" class="card" id="authForm">
           <span class="eyebrow">Área do cliente</span>
           <h1 id="authTitle">Entre na sua conta</h1>
+          <p id="connectionStatus" role="status" aria-atomic="true"></p>
+          <button type="button" id="retrySession" aria-describedby="connectionStatus" hidden>Tentar conexão novamente</button>
           <label>Usuário<input id="username" required pattern="[A-Za-z0-9_]{3,32}" maxlength="32" autocomplete="username" autocapitalize="none" spellcheck="false" aria-describedby="usernameHint"></label>
           <small id="usernameHint">Use de 3 a 32 letras sem acento, números ou sublinhado (_).</small>
           <label>Senha<input id="password" type="password" required maxlength="128" autocomplete="current-password" aria-describedby="passwordHint"></label>

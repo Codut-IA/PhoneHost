@@ -7,6 +7,7 @@ let sessionTimer;
 let validUntil;
 const sessionChannel = 'BroadcastChannel' in window ? new BroadcastChannel('vereda-client') : null;
 let pendingSync;
+let sessionCheck;
 let editing;
 let draft;
 let offer;
@@ -404,11 +405,19 @@ byId('account').onclick = handle(async () => {
 });
 byId('toggle').onclick = () => location.hash = registering ? 'entrar' : 'cadastro';
 byId('authForm').onsubmit = handle(async () => {
+  if (sessionCheck) {
+    sessionCheck.abort();
+    sessionCheck = null;
+    byId('retrySession').disabled = false;
+    byId('retrySession').hidden = false;
+  }
+  byId('connectionStatus').textContent = '';
   const account = await api(registering ? 'register' : 'login', {
     login:byId('username').value, password:byId('password').value,
     ...(registering ? {accepted:byId('agree').checked, terms:termsVersion} : {})
   });
   signedIn(account);
+  byId('retrySession').hidden = true;
   sessionChannel?.postMessage('session-ended');
 });
 if (sessionChannel) sessionChannel.onmessage = expireSession;
@@ -456,15 +465,53 @@ window.addEventListener('hashchange', () => {
   feedback('');
   selectPage();
 });
+async function checkSession(event) {
+  if (user || sessionCheck || byId('authGo').disabled) return;
+  const retry = byId('retrySession');
+  const status = byId('connectionStatus');
+  const current = session;
+  const controller = new AbortController();
+  sessionCheck = controller;
+  retry.disabled = true;
+  if (event) {
+    byId('authForm').querySelector('.error').textContent = '';
+    status.textContent = 'Consultando sua sessão…';
+  }
+  const timeout = setTimeout(() => controller.abort(), 12000);
+  try {
+    const account = await api('state', {}, controller.signal);
+    if (sessionCheck !== controller || current !== session) return;
+    signedIn(account);
+    status.textContent = '';
+    retry.hidden = true;
+    if (event) document.querySelector('#workspace section:not([hidden]) h1')?.focus();
+  } catch (error) {
+    if (sessionCheck !== controller || current !== session) return;
+    if (error.status === 401) {
+      retry.hidden = true;
+      status.textContent = event ? 'Conexão restabelecida. Entre para continuar.' : '';
+      if (event) byId('username').focus();
+      api('shop').then(shop => {
+        if (current === session) displayOffer(shop);
+      }).catch(() => {});
+    } else {
+      status.textContent = controller.signal.aborted
+        ? 'A consulta da sessão demorou demais. Tente novamente.'
+        : 'Não foi possível consultar sua sessão. Tente conectar novamente.';
+      retry.hidden = false;
+    }
+  } finally {
+    clearTimeout(timeout);
+    if (sessionCheck === controller) {
+      sessionCheck = null;
+      retry.disabled = false;
+    }
+  }
+}
+
+byId('retrySession').onclick = checkSession;
 selectPage();
-const initialSession = session;
-api('state').then(data => {
-  if (initialSession === session) signedIn(data);
-}).catch(error => {
-  if (session !== initialSession) return;
-  if (error.status !== 401) feedback('Não foi possível consultar a sessão. Tente entrar novamente.');
-  api('shop').then(displayOffer).catch(() => {});
-});
+checkSession();
 setInterval(() => {
   if (user && !pendingSync && !document.hidden && location.hash === '#pedidos' &&
       user.orders.some(order => order.mp && !order.review && !order.closed && !order.paid && !order.requested)) {
