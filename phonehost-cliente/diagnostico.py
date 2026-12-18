@@ -51,7 +51,18 @@ def testar(origem, admin=False):
                             return True, "HTTP 401 · API de clientes reconhecida"
                     except (ValueError, UnicodeError, RecursionError):
                         pass
-            return False, f"HTTP {codigo} · resposta diferente da esperada"
+            # Nunca imprima o corpo, redirecionamentos ou cabeçalhos do servidor.
+            if 300 <= codigo < 400:
+                return False, f"HTTP {codigo} · redirecionamento recusado. Confira a origem HTTPS."
+            dicas = {
+                401: "assinatura da API inesperada. Confira a versão instalada.",
+                403: "acesso recusado. Confira Host, PHONEHOST_CLIENT_ORIGIN e as regras de acesso.",
+                404: "rota ausente. Confira a versão e o serviço na porta configurada.",
+                502: "confira a rota e o destino do túnel. Verifique se o servidor aceita conexões.",
+                503: "serviço indisponível. Compare com a etapa anterior para localizar a falha.",
+                530: "confira o endereço atual do túnel e se cloudflared está conectado.",
+            }
+            return False, f"HTTP {codigo} · " + dicas.get(codigo, "resposta diferente da esperada")
     except (OSError, HTTPException, ValueError) as erro:
         return False, f"falha de conexão ({type(erro).__name__})"
 
@@ -113,9 +124,11 @@ def verificar_publicacao(site):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--verificar-publicacao", action="store_true",
+    modo = parser.add_mutually_exclusive_group()
+    modo.add_argument("--completo", action="store_true", help="Verifica cliente e administração em uma passagem")
+    modo.add_argument("--verificar-publicacao", action="store_true",
                         help="Compara o HTML, o CSS e o JavaScript públicos com central/ nesta cópia do repositório")
-    parser.add_argument("--admin", action="store_true", help="Verifica a API administrativa sem enviar chave")
+    modo.add_argument("--admin", action="store_true", help="Verifica a API administrativa sem enviar chave")
     parser.add_argument("--tunel", help="Origem HTTPS do túnel em execução")
     parser.add_argument("--site", help="Origem HTTPS do site público")
     parser.add_argument("--porta", type=int, default=os.getenv("PHONEHOST_CLIENT_PORT", "8788"))
@@ -144,15 +157,28 @@ def main():
         ("Túnel", tunel, f"Confira a URL do túnel ativo e se cloudflared aponta para {local}."),
         ("Site", site, "Confira PHONEHOST_UPSTREAM e a publicação das rotas de API no Worker."),
     ]
-    orientacao = None
-    for nome, origem, dica in etapas:
-        print(f"{nome}: ", end="", flush=True)
-        ok, detalhe = testar(origem, admin=True) if args.admin else testar(origem)
-        print(detalhe)
-        if not ok and orientacao is None:
-            orientacao = dica
-    print(orientacao or "A consulta de sessão chegou à API nas três etapas.")
-    return 1 if orientacao else 0
+    falhas = []
+    for admin in ((False, True) if args.completo else (args.admin,)):
+        area = "Administração" if admin else "Cliente"
+        print(f"\n{area}")
+        primeira = None
+        for nome, origem, dica in etapas:
+            print(f"{nome}: ", end="", flush=True)
+            ok, detalhe = testar(origem, admin=True) if admin else testar(origem)
+            print(detalhe)
+            if not ok and primeira is None:
+                primeira = (nome, dica)
+        if primeira:
+            nome, dica = primeira
+            falhas.append(f"{area} · primeira falha em {nome}. {dica}")
+        else:
+            print("A consulta de sessão chegou à API nas três etapas.")
+    if falhas:
+        print("\n" + "\n".join(falhas))
+        if args.completo and len(falhas) == 1:
+            print("Só uma área falhou. Confira se o servidor e o Worker usam versões compatíveis.")
+        return 1
+    return 0
 
 
 if __name__ == "__main__":

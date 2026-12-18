@@ -68,6 +68,21 @@ Use o endereço HTTPS para entrar quando essa variável estiver definida. A pág
 
 ## Diagnosticar a conexão
 
+Para testar as duas áreas de uma vez, execute em outra sessão do Termux com o servidor e o túnel ativos.
+
+```sh
+cd ~/PhoneHost/phonehost-cliente
+python diagnostico.py --completo
+```
+
+Informe o endereço HTTPS do túnel ativo e depois o endereço do site, ambos sem caminho. O diagnóstico faz seis consultas sem senha ou chave. Cada área precisa de três respostas HTTP 401 reconhecidas. Um 401 genérico não basta. Para corrigir, comece pela primeira etapa que falhou em cada área.
+
+- **Servidor local** — confira a porta e a versão de `servidor.py` em execução.
+- **Túnel** — confira se o processo `cloudflared` está ativo e aponta para a mesma porta. Se o endereço mudou, atualize `PHONEHOST_CLIENT_ORIGIN` na sessão do servidor e reinicie o Python.
+- **Site** — se as duas etapas anteriores passaram, confira a origem HTTPS em `PHONEHOST_UPSTREAM` e a versão publicada do Worker. Um 503 isolado não identifica a causa.
+
+A verificação termina após uma passagem. Ela não valida login, pagamentos ou o funcionamento contínuo do aparelho.
+
 Em outra sessão do Termux, com servidor e túnel em execução, abra a pasta `phonehost-cliente` e execute `python diagnostico.py`. Cole a origem HTTPS do túnel em uso e a origem HTTPS do site quando solicitado. O comando também aceita `--tunel`, `--site` e `--porta` ou as variáveis de ambiente do servidor.
 
 Cada etapa consulta /api/state sem credenciais. HTTP 401 com a mensagem de login da Vereda confirma o caminho até a API. Compare as três linhas para identificar o primeiro trecho a conferir. O diagnóstico termina após o teste e não cria contas nem pedidos.
