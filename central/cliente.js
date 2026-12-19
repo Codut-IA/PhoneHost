@@ -7,6 +7,8 @@ let sessionTimer;
 let validUntil;
 const sessionChannel = 'BroadcastChannel' in window ? new BroadcastChannel('vereda-client') : null;
 let pendingSync;
+let orderTimer;
+let orderDelay = 15;
 let sessionCheck;
 let editing;
 let draft;
@@ -31,7 +33,28 @@ async function clientRequest(action, data = {}) {
   }
 }
 
+function pendingPayment() {
+  return user && location.hash === '#pedidos' && user.orders.some(order =>
+    order.mp && !order.review && !order.closed && !order.paid && !order.requested);
+}
+
+function scheduleOrders() {
+  clearTimeout(orderTimer);
+  const status = byId('orderStatus');
+  if (!pendingPayment()) orderDelay = 15;
+  const message = orderDelay > 15
+    ? 'Não foi possível atualizar os pedidos. A próxima consulta automática será em ' +
+      orderDelay + ' segundos. Você também pode tocar em Atualizar.'
+    : '';
+  if (status && status.textContent !== message) status.textContent = message;
+  if (pendingSync || document.hidden || !pendingPayment()) return;
+  orderTimer = setTimeout(() => {
+    if (!pendingSync && !document.hidden && pendingPayment()) sync(true);
+  }, orderDelay * 1000);
+}
+
 function selectPage() {
+  scheduleOrders();
   const hash = location.hash.slice(1);
   if (!user) {
     registering = hash === 'cadastro';
@@ -83,6 +106,7 @@ function signedIn(account) {
   clearTimeout(sessionTimer);
   supportRequest = null;
   pendingSync = null;
+  orderDelay = 15;
   if (!account && user && byId('editor').open) {
     const name = byId('filename').value;
     const body = byId('code').value;
@@ -127,8 +151,9 @@ function signedIn(account) {
   selectPage();
 }
 
-async function sync() {
+async function sync(automatic = false) {
   if (!user) return;
+  clearTimeout(orderTimer);
   const account = user;
   const request = clientRequest('state');
   pendingSync = request;
@@ -141,6 +166,7 @@ async function sync() {
       return;
     }
     const confirmed = data.orders.some(order => order.paid && account.orders.some(prior => prior.id === order.id && !prior.paid));
+    orderDelay = 15;
     user = data;
     setExpiry(data.sessionSeconds ?? 86400);
     render();
@@ -148,9 +174,13 @@ async function sync() {
   } catch (error) {
     if (pendingSync !== request || user !== account) return;
     if (error.status === 401) expireSession();
-    throw error;
+    else if (pendingPayment()) orderDelay = Math.min(120, orderDelay * 2);
+    if (!automatic) throw error;
   } finally {
-    if (pendingSync === request) pendingSync = null;
+    if (pendingSync === request) {
+      pendingSync = null;
+      scheduleOrders();
+    }
   }
 }
 
@@ -423,6 +453,7 @@ byId('authForm').onsubmit = handle(async () => {
 if (sessionChannel) sessionChannel.onmessage = expireSession;
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && user && Date.now() >= validUntil) expireSession();
+  else scheduleOrders();
 });
 window.addEventListener('pageshow', event => {
   if (event.persisted && user) sync().catch(expireSession);
@@ -460,7 +491,13 @@ byId('supportForm').onsubmit = handle(async () => {
 });
 byId('supportForm').oninput = () => { supportId = null; };
 byId('reloadSupport').onclick = handle(loadTickets);
-byId('refresh').onclick = handle(sync);
+byId('refresh').onclick = handle(async () => {
+  if (!pendingPayment()) return sync();
+  try { await sync(); } catch (error) {
+    // O aviso local já explica a nova tentativa e não desloca a página.
+    if (!pendingPayment() || orderDelay === 15) throw error;
+  }
+});
 window.addEventListener('hashchange', () => {
   feedback('');
   selectPage();
@@ -512,9 +549,3 @@ async function checkSession(event) {
 byId('retrySession').onclick = checkSession;
 selectPage();
 checkSession();
-setInterval(() => {
-  if (user && !pendingSync && !document.hidden && location.hash === '#pedidos' &&
-      user.orders.some(order => order.mp && !order.review && !order.closed && !order.paid && !order.requested)) {
-    sync().catch(error => feedback(error.message));
-  }
-}, 15000);

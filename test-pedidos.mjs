@@ -1,0 +1,106 @@
+// node --test test-pedidos.mjs · relógio, DOM e rede simulados
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {readFileSync} from 'node:fs';
+
+const source = ['app','cliente'].map(name => readFileSync(new URL('./central/'+name+'.js',import.meta.url),'utf8')).join('\n');
+const tick = () => new Promise(resolve => setImmediate(resolve));
+const pending = {id:'pedido',mp:'pedido',amount:500,created:1};
+const account = order => ({login:'teste',shop:{price:500},files:[],orders:[order],quota:100,expires:0});
+
+async function start(order = pending) {
+  const nodes = new Map(), timers = new Map(), events = {}, requests = [];
+  const node = id => {
+    if (!nodes.has(id)) nodes.set(id,{
+      id, textContent:'', value:'', reset(){}, close(){}, setAttribute(){}, removeAttribute(){},
+      addEventListener(){}, scrollIntoView(){}, focus(){}, replaceChildren(){}, append(){},
+      querySelector:node, getClientRects:()=>[1]
+    });
+    return nodes.get(id);
+  };
+  const document = {getElementById:node,querySelectorAll:()=>[],querySelector:node,createElement:node,
+    addEventListener(name,fn){events[name]=fn;}};
+  const location = {hash:'#pedidos'};
+  const context = vm.createContext({document,location,AbortController,
+    window:{addEventListener(name,fn){events[name]=fn;}},
+    fetch(url,options) {
+      return new Promise(resolve => requests.push({url,options,
+        reply:(status,data={})=>resolve(Response.json(data,{status}))}));
+    },
+    setTimeout(fn,ms){timers.set(fn,ms);return fn;},
+    clearTimeout(fn){timers.delete(fn);}
+  });
+  vm.runInContext(source,context);
+  requests.shift().reply(200,account(order));
+  await tick();
+  const polls = () => [...timers].filter(([,ms])=>ms<=120000);
+  function fire() {
+    const [[fn]] = polls();
+    timers.delete(fn);
+    fn();
+  }
+  return {node,events,requests,document,location,fire,delays:()=>polls().map(([,ms])=>ms/1000)};
+}
+
+test('dez minutos com 503, sem sobreposição nem repetição de compras', async () => {
+  const p = await start();
+  let elapsed = 0;
+  for (const delay of [15,30,60,120,120,120,120]) {
+    assert.deepEqual(p.delays(),[delay]);
+    elapsed += delay;
+    p.fire();
+    assert.deepEqual(p.delays(),[]);
+    const request = p.requests.at(-1);
+    assert.equal(request.url,'/api/state');
+    assert.deepEqual(JSON.parse(request.options.body),{account:'teste'});
+    request.reply(503);
+    await tick();
+    assert.match(p.node('orderStatus').textContent,/Atualizar/);
+  }
+  assert.equal(p.requests.length,7);
+  assert.ok(elapsed <= 600 && elapsed + p.delays()[0] > 600);
+  assert.equal(p.node('feedback').textContent,'');
+});
+
+test('aba oculta, recuperação manual e fim da consulta após pagamento', async () => {
+  const p = await start();
+  p.fire();
+  p.requests[0].reply(503);
+  await tick();
+  p.document.hidden = true;
+  p.events.visibilitychange();
+  assert.deepEqual(p.delays(),[]);
+  p.document.hidden = false;
+  p.events.visibilitychange();
+  assert.deepEqual(p.delays(),[30]);
+  const button = p.node('refresh');
+  const click = button.onclick({preventDefault(){},currentTarget:button});
+  assert.deepEqual(p.delays(),[]);
+  p.requests[1].reply(200,account(pending));
+  await click;
+  assert.equal(p.node('orderStatus').textContent,'');
+  assert.deepEqual(p.delays(),[15]);
+  p.fire();
+  p.requests[2].reply(200,account({...pending,paid:1}));
+  await tick();
+  assert.deepEqual(p.delays(),[]);
+  assert.match(p.node('feedback').textContent,/Pagamento confirmado/);
+});
+
+test('Pix manual, revisão, cancelamento, encerramento e saída da seção',async () => {
+  for (const change of [{mp:null},{review:true},{requested:1},{closed:1}]) {
+    assert.deepEqual((await start({...pending,...change})).delays(),[]);
+  }
+  const p = await start();
+  p.location.hash = '#inicio';
+  p.events.hashchange();
+  assert.deepEqual(p.delays(),[]);
+  p.location.hash = '#pedidos';
+  p.events.hashchange();
+  p.fire();
+  p.requests[0].reply(401);
+  await tick();
+  assert.deepEqual(p.delays(),[]);
+  assert.equal(p.node('workspace').hidden,true);
+});
