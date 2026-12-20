@@ -118,30 +118,73 @@ for (const button of document.querySelectorAll('[data-close]')) {
 if (byId('printTerms')) byId('printTerms').onclick = () => window.print();
 if (byId('donate')) {
   if (!byId('workspace')) api('shop').then(displayOffer).catch(() => displayOffer(null));
-  const giftStatus = byId('giftFeedback');
-  for (const button of document.querySelectorAll('[data-donate]')) {
-    button.onclick = handle(async () => {
-      byId('giftDetails').hidden = true;
-      giftStatus.textContent = 'Consultando dados do Pix…';
-      byId('donate').showModal();
-      const shop = await api('shop').catch(() => null);
+  const dialog = byId('donate');
+  const status = byId('giftFeedback');
+  const details = byId('giftDetails');
+  const copy = byId('copyGift');
+  let active;
+
+  function resetGift() {
+    active?.abort();
+    active = null;
+    details.hidden = true;
+    copy.disabled = true;
+    byId('giftRecipient').textContent = '';
+    byId('giftKey').textContent = '';
+    status.textContent = '';
+  }
+
+  dialog.addEventListener('close', () => {
+    // O evento de fechamento pode chegar depois de uma nova abertura.
+    if (!dialog.open) resetGift();
+  });
+  window.addEventListener('pagehide', () => {
+    if (dialog.open) dialog.close();
+    resetGift();
+  });
+
+  async function openGift() {
+    if (dialog.open) return;
+    resetGift();
+    dialog.showModal();
+    status.textContent = 'Consultando dados do Pix…';
+    const controller = new AbortController();
+    active = controller;
+    const timer = setTimeout(() => controller.abort(), 12000);
+    try {
+      const shop = await api('shop', {}, controller.signal);
+      if (active !== controller || !dialog.open || controller.signal.aborted) return;
       const gift = shop?.donation;
-      if (!gift) {
-        giftStatus.textContent = 'Doações temporariamente indisponíveis.';
+      if (typeof gift?.key !== 'string' || !gift.key.trim() ||
+          typeof gift.recipient !== 'string' || !gift.recipient.trim()) {
+        status.textContent = 'Doações temporariamente indisponíveis.';
         return;
       }
       byId('giftRecipient').textContent = gift.recipient;
       byId('giftKey').textContent = gift.key;
-      byId('giftDetails').hidden = false;
-      giftStatus.textContent = '';
-    });
+      details.hidden = false;
+      copy.disabled = false;
+      status.textContent = 'Chave disponível. Confira o titular no banco antes de transferir.';
+    } catch {
+      if (active === controller && dialog.open) {
+        status.textContent = 'Não foi possível consultar o Pix. Feche e abra novamente para tentar outra vez.';
+      }
+    } finally {
+      clearTimeout(timer);
+    }
   }
-  byId('copyGift').onclick = async () => {
+  for (const button of document.querySelectorAll('[data-donate]')) button.onclick = openGift;
+  copy.onclick = async () => {
+    const current = active;
+    if (!current || !dialog.open || details.hidden || copy.disabled) return;
+    copy.disabled = true;
     try {
       await navigator.clipboard.writeText(byId('giftKey').textContent);
-      giftStatus.textContent = 'Chave Pix copiada.';
+      if (active === current && dialog.open) status.textContent = 'Chave Pix copiada.';
     } catch {
-      giftStatus.textContent = 'Selecione a chave acima e copie manualmente.';
+      if (active === current && dialog.open) status.textContent = 'Selecione a chave acima e copie manualmente.';
+    } finally {
+      if (active === current && dialog.open) copy.disabled = false;
     }
   };
 }
