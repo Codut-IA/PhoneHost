@@ -7,7 +7,26 @@
     "directory": "./central",
     "binding": "ASSETS",
     "run_worker_first": [
-      "/api/*"
+      "/api/*",
+      "/admin",
+      "/admin/",
+      "/admin.html"
     ]
-  }
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "VEREDA_LINK",
+        "class_name": "VeredaLink"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "vereda-link-v1",
+      "new_sqlite_classes": [
+        "VeredaLink"
+      ]
+    }
+  ]
 }

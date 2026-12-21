@@ -60,3 +60,11 @@ class Diagnostico(unittest.TestCase):
             self.assertEqual(codigo, 1)
             self.assertIn("Administração · primeira falha em Servidor local", texto)
             self.assertIn("Só uma área falhou", texto)
+
+    def test_local_sem_tunel(self):
+        codigo, _, urls = self.executar([self.cliente, self.admin], "--local", "--porta", "9191")
+        self.assertEqual(codigo, 0)
+        self.assertEqual(urls, ["http://127.0.0.1:9191/api/state", "http://127.0.0.1:9191/api/admin/dashboard"])
+        codigo, texto, _ = self.executar([(404, {}), self.admin], "--local")
+        self.assertEqual(codigo, 1)
+        self.assertIn("Cliente", texto)

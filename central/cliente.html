@@ -81,7 +81,9 @@
         <div class="row"><h1 tabindex="-1">Meus arquivos</h1>
           <div class="actions"><button class="primary" id="new"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg> Novo script</button><button id="upload"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 16V3M6 9l6-6 6 6M3 16v3a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3"/></svg> Importar .py</button><input id="pick" type="file" accept=".py" hidden></div>
         </div>
-        <label class="search">Buscar arquivo<input id="query" type="search" placeholder="Buscar por nome" maxlength="93"></label>
+        <div class="file-tools"><label class="search">Buscar arquivo<input id="query" type="search" placeholder="Buscar por nome" maxlength="93"></label>
+          <button type="button" id="refreshFiles" aria-controls="fileList">Atualizar lista</button>
+        </div>
         <div class="card list" id="fileList"></div>
       </section>
       <section id="pedidos" hidden>
@@ -121,14 +123,24 @@
         <div class="actions"><button class="primary" id="place">Confirmar pedido</button><button type="button" data-close>Voltar</button></div>
       </form>
     </dialog>
+    <dialog id="runner" aria-labelledby="testTitle">
+      <button class="close" type="button" data-close aria-label="Fechar teste"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></svg></button>
+      <span class="eyebrow">Teste opcional</span>
+      <h2 id="testTitle">Testar script</h2>
+      <strong id="testName"></strong>
+      <p>O servidor lê a versão salva e interpreta cálculos, atribuições simples, if, for com range e print. Sem importações, rede ou acesso a arquivos.</p>
+      <small>Até 4 KiB e 2 segundos por teste. Máximo de 100 iterações por laço e 6 testes por minuto. A saída não fica no histórico.</small>
+      <pre id="testOutput" role="status" aria-live="polite" hidden></pre>
+      <div class="actions"><button type="button" class="primary" id="runTest">Executar teste</button><button type="button" data-close>Fechar</button></div>
+    </dialog>
     <dialog id="editor" aria-labelledby="editorTitle"><form method="post" id="editorForm">
       <button class="close" type="button" data-close aria-label="Fechar"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></svg></button>
       <span class="eyebrow">Editor Python</span>
       <h2 id="editorTitle">Script</h2>
       <label>Nome do arquivo<input id="filename" maxlength="93" required spellcheck="false" autocapitalize="none" placeholder="main.py"></label>
-      <label>Código<textarea id="code" rows="12" autocapitalize="none" spellcheck="false"></textarea></label>
+      <label>Código<textarea aria-describedby="size" id="code" rows="12" autocapitalize="none" spellcheck="false"></textarea></label>
       <small id="size"></small><p class="error" role="alert"></p>
-      <div class="actions"><button class="primary">Salvar arquivo</button><button type="button" data-close>Fechar</button></div>
+      <div class="actions"><button class="primary">Salvar arquivo</button><button type="button" id="downloadDraft">Baixar cópia .py</button><button type="button" data-close>Fechar</button></div>
     </form></dialog>
 </main>
   <footer>

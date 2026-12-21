@@ -64,6 +64,10 @@
           <button id="refresh"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 6v5h-5M4 18v-5h5M5 8a8 8 0 0 1 15 3M4 13a8 8 0 0 0 15 3"/></svg> Atualizar</button>
         </div>
         <section id="overview" aria-labelledby="heading">
+          <div class="site-status" role="status" aria-atomic="true">
+            <span class="icon-link" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="m9 15 6-6m-4-2 2.5-2.5a4.2 4.2 0 0 1 6 6L17 13m-4 4-2.5 2.5a4.2 4.2 0 0 1-6-6L7 11"/></svg></span>
+            <div><strong id="linkTitle">Conexão com o site</strong><small id="linkDetail"></small></div>
+          </div>
           <div class="totals">
             <div><span>Contas</span><strong id="accounts"></strong></div>
             <div><span>Planos ativos</span><strong id="active"></strong></div>

@@ -1,0 +1,84 @@
+VEREDA  |  Site principal e servidor Termux
+https://phonehost.enzodesouza2904.workers.dev/cliente
+
+ATUALIZAR
+
+Pare o processo antigo com Ctrl+C e encerre qualquer túnel antigo. Baixe o ZIP
+em Download. Mantenha o arquivo compactado. No Termux use
+   python ~/storage/downloads/Vereda-Online.zip
+
+Se faltar acesso à pasta, use termux-setup-storage e permita o acesso no Android.
+O instalador usa o banco da instalação anterior. Antes de mudar de versão,
+testa a atualização em uma cópia e guarda o backup em ~/VeredaApp/backups.
+Se a pasta foi personalizada, use o mesmo PHONEHOST_CLIENT_DATA de antes.
+Se havia dados e surgir a pergunta sobre uma instalação vazia, pressione
+Enter para cancelar. Se houver várias bases, só escolha uma se tiver certeza.
+Não envie bancos de dados, chaves ou capturas com credenciais pelo chat.
+
+CONECTAR
+
+1. No menu, escolha 5. Na primeira vez aparece uma chave de conexão própria
+   do servidor. Copie somente a linha da chave, sem espaços.
+2. Abra https://dash.cloudflare.com/ e entre em Workers & Pages → phonehost.
+   Em Settings → Variables and Secrets, use Add e selecione o tipo Secret.
+   O nome é VEREDA_LINK_KEY. Cole a chave em Value. Salve e clique em Deploy.
+   Isso é feito uma vez. Não cole a chave de administração, Pix nem credenciais
+   de pagamentos. A opção 6 mostra novamente a chave do site se necessário.
+3. Volte ao Termux e pressione Enter. Espere “Conectado ao Worker da Vereda”.
+   Mantenha o processo rodando. Se o Android encerrar o Termux, reinicie com
+   python ~/VeredaApp/atual conectar
+4. Administração, no navegador do próprio aparelho
+   http://127.0.0.1:8788/admin
+   Se a porta personalizada for diferente, use o endereço exibido no Termux.
+   Sua chave administrativa continua a mesma. A opção 2 só cria a primeira.
+5. Teste o portal público em outro aparelho e abra a área de cliente. Em
+   Visão geral do painel local, toque em Atualizar para conferir a hora da
+   última consulta. Para conferir a API sem enviar senha, use em outra sessão
+   python ~/VeredaApp/atual verificar-site
+   HTTP 401 com API reconhecida indica que o portal respondeu e exigiu login.
+
+O QUE ACONTECE
+
+O site público chama a API do Worker, que encaminha as operações autorizadas
+pela conexão segura iniciada pelo Termux. O painel local e a API usam o mesmo
+clientes.db. O site consulta preços e avisos no carregamento. Reabra a página
+para ver mudanças. O painel mostra a última consulta ao tocar em Atualizar.
+Não abra portas no roteador. Não é necessário cloudflared ou um túnel temporário.
+A opção 1 mantém apenas o acesso local. Sem Termux conectado, as páginas podem
+abrir, mas o login, as gravações e as notificações do provedor ficam indisponíveis.
+
+Se a conexão falhar, o servidor tenta novamente enquanto o processo estiver ativo.
+HTTP 403 indica que você precisa conferir o Secret. Em 409 confira outra sessão
+ativa. Em 404, 405 ou 503 confira a implantação da main, o Secret e a configuração
+de Durable Objects do Worker. O endereço público abaixo deve mostrar version 1 e
+configured true depois de salvar a chave. Isso por si só não confirma o login.
+   https://phonehost.enzodesouza2904.workers.dev/api/vereda-status
+
+CLIENTES E PAGAMENTOS
+
+Em Arquivos, usuários com plano ativo podem escolher Testar em um script salvo
+de até 4 KiB. A leitura só ocorre a pedido. O teste interpreta atribuições,
+aritmética simples, condições, laços for com range e print. Exemplo
+   for i in range(3):
+       print(i * 2)
+Limites de 2 segundos, 4 KiB de saída, 100 iterações por laço e 6 testes
+por minuto por conta. Não há importações, acesso a arquivos, rede ou comandos
+de sistema. Bots contínuos e Python irrestrito ficam fora deste modo.
+
+O modo conectado utiliza as variáveis do Mercado Pago já exportadas na sessão.
+Se as credenciais estiverem ausentes, o Mercado Pago fica em pausa. Mantenha
+o webhook no site público em /api/mp-webhook. Confira notificações pendentes
+e teste a integração antes de aceitar compras. Veja phonehost-cliente/PAGAMENTOS.md.
+Nunca use o banco de produção para simular vendas.
+
+Para voltar à cópia Git anterior, pare a nova com Ctrl+C e inicie a antiga com
+as variáveis originais. Na instalação padrão, o comando é
+   cd ~/PhoneHost/phonehost-cliente && python servidor.py iniciar
+Se já havia uma versão instalada por este instalador, use
+   python ~/VeredaApp/anterior
+Nunca rode dois servidores simultâneos no mesmo banco. O backup anterior fica
+na pasta privada ~/VeredaApp/backups. Não substitua o banco atual pelo backup
+sem reconciliar os pedidos e as edições posteriores. Não envie o banco a terceiros.
+
+A versão anterior pode funcionar apenas em modo local. Não reponha o banco
+antigo por cima do atual, pois isso pode desfazer edições e pagamentos recentes.

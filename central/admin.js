@@ -104,6 +104,14 @@ function render(data, saved) {
   byId('access').hidden = true;
   byId('panel').hidden = byId('logout').hidden = false;
   byId('login').reset();
+  const link = data.link || {};
+  const title = byId('linkTitle');
+  title.textContent = ({online:'Site conectado', connecting:'Conectando ao site…',
+    offline:'Aguardando reconexão', local:'Modo local'})[link.state] || 'Conexão com o site';
+  title.closest('.site-status').classList.toggle('connected',link.state === 'online');
+  byId('linkDetail').textContent = link.state === 'local' ? 'Para conectar ao site principal, inicie a opção 5 no Termux.'
+    : link.last ? 'Última consulta pelo site em ' + when(link.last)
+    : 'Aguardando a primeira consulta do site. Toque em Atualizar para conferir.';
   const offer = data.offer;
   for (const [id,value] of Object.entries(data.counts)) byId(id).textContent = value;
   byId('price').textContent = money(offer.price);
@@ -220,7 +228,8 @@ function entry(item) {
     if (item.review) card.append(element('p','Pagamento em conferência.'));
     if (item.requested) card.append(element('p',item.answered ? 'Cancelamento respondido.' : 'Cancelamento solicitado.'));
     if (!item.paid && !item.closed && !item.review && !item.requested) {
-      if (item.mp) button('checkout','Gerar ou consultar link','Use apenas para este pedido.',null,'Obter link');
+      if (item.mp && !current.mpReady) card.append(element('p','Mercado Pago em pausa. O pedido continua registrado.'));
+      else if (item.mp) button('checkout','Gerar ou consultar link','Use apenas para este pedido.',null,'Obter link');
       else button('confirm','Confirmar Pix','Confira o valor e o destinatário no extrato.',
         'Referência bancária única (6 a 128 caracteres)','Confirmar e ativar');
     }

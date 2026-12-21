@@ -30,7 +30,17 @@ fieldset { border:1px solid var(--line); border-radius:12px; padding:0 16px 20px
 progress { display:block; appearance:none; width:100%; border:0; border-radius:12px; overflow:hidden; margin:18px 0 28px; height:7px; background:#363549; accent-color:var(--purple) }
 progress::-webkit-progress-bar { background:#363549 }
 progress::-webkit-progress-value { background:var(--purple) }
-.search { max-width:440px; margin:18px 0 }
+.file-tools { display:flex; align-items:flex-end; flex-wrap:wrap; gap:12px; margin:18px 0 }
+.file-tools .search { flex:1 1 210px; max-width:440px; margin:0 }
+.file-tools button { min-height:48px }
+#editor .actions button { flex:1 0 auto }
+@media(max-width:480px) {
+  .file-tools button,.file-tools .search { width:100%; max-width:none }
+  #editor .actions button { flex-basis:100% }
+  #editor { padding:20px }
+  #editor .actions { gap:8px }
+}
+
 .list { padding-block:7px }
 .list .row { margin:0; padding:20px 0; border-bottom:1px solid var(--line) }
 .list .row:last-child { border-bottom:0 }
@@ -81,4 +91,11 @@ dialog .actions { margin-top:20px }
   .admin .savebar button { margin-top:14px }
   .tabs { gap:12px 18px }
   .tabs a { padding-block:8px }
+}
+#runner p { font-size:15px; margin:12px 0 }
+#testOutput { white-space:pre-wrap; overflow-wrap:anywhere; padding:16px; color:#ddf5ec; background:#090911; border-radius:12px; max-height:27vh; overflow:auto; margin-top:18px }
+@media (max-width:500px) {
+  #fileList .actions { width:100%; display:grid; grid-template-columns:1fr 1fr }
+  #fileList button { min-height:44px }
+  #runner .actions button { flex:1 0 auto }
 }

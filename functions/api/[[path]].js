@@ -1,31 +1,33 @@
-export async function onRequest({request, env}) {
+export async function onRequest({request, env, bridge}) {
   const url = new URL(request.url);
   const webhook = url.pathname === '/api/mp-webhook';
   const fail = (status, error) => Response.json({error}, {status, headers:{'Cache-Control':'no-store'}});
   if (request.method !== 'POST') return fail(405,'Use POST.');
   if (!webhook && (request.headers.get('Origin') !== url.origin || request.headers.get('X-PhoneHost') !== 'client'))
     return fail(403,'Origem inválida.');
-  if (!/^\/api\/(mp-webhook|shop|tickets|support|contract|admin\/(?:login|state|dashboard|queue|save|confirm|answer|respond|resolve|checkout|logout)|state|login|register|logout|buy|cancel|read|delete|save)$/.test(url.pathname))
+  if (!/^\/api\/(mp-webhook|shop|tickets|support|contract|admin\/(?:login|state|dashboard|queue|save|confirm|answer|respond|resolve|checkout|logout)|state|login|register|logout|buy|cancel|read|delete|save|run)$/.test(url.pathname))
     return fail(404,'Rota desconhecida.');
   if (!webhook && request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json')
     return fail(415,'Use o formato JSON.');
   const admin = url.pathname.startsWith('/api/admin/');
   const cookieName = admin ? 'vereda_admin' : 'ph_client';
   let upstream;
-  try { upstream = new URL(env.PHONEHOST_UPSTREAM); } catch { return fail(503,'O serviço ainda está em configuração.'); }
-  if (upstream.protocol !== 'https:' || upstream.origin === url.origin || upstream.username || upstream.password)
-    return fail(503,'Serviço em configuração.');
+  if (!bridge) {
+    try { upstream = new URL(env.PHONEHOST_UPSTREAM); } catch { return fail(503,'O serviço ainda está em configuração.'); }
+    if (upstream.protocol !== 'https:' || upstream.origin === url.origin || upstream.username || upstream.password)
+      return fail(503,'Serviço em configuração.');
+  }
   const headers = new Headers({'Content-Type':'application/json'});
   if (webhook) {
     for (const h of ['x-signature','x-request-id']) headers.set(h,request.headers.get(h)||'');
   } else {
-    headers.set('Origin',upstream.origin);
+    if (!bridge) headers.set('Origin',upstream.origin);
     headers.set('X-PhoneHost','client');
     const session = (request.headers.get('Cookie') || '').split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'=') && /^[\w-]+$/.test(x.slice(cookieName.length+1)));
     if (session) headers.set('Cookie',session);
   }
   try {
-    const resp = await fetch(upstream.origin+url.pathname+(webhook ? url.search : ''),{
+    const resp = bridge ? await bridge(request,env,headers) : await fetch(upstream.origin+url.pathname+(webhook ? url.search : ''),{
       method:'POST',headers,body:request.body,redirect:'manual'
     });
     if (url.pathname === '/api/admin/dashboard' && resp.status === 404) {

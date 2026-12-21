@@ -56,7 +56,9 @@ def setup(c, pix, recipient):
     c.execute("CREATE UNIQUE INDEX IF NOT EXISTS pending ON orders(uid) WHERE paid IS NULL AND closed IS NULL")
     if pix and recipient:
         c.execute("""UPDATE orders SET pix_key=?,pix_owner=?
-                     WHERE paid IS NULL AND pix_key IS NULL
+                     WHERE paid IS NULL AND closed IS NULL AND pix_key IS NULL
+                     AND NOT EXISTS(SELECT 1 FROM withdrawals w WHERE w.id=orders.id)
+                     AND NOT EXISTS(SELECT 1 FROM payment_review p WHERE p.id=orders.id)
                      AND NOT EXISTS(SELECT 1 FROM mp_orders m WHERE m.id=orders.id)""",
                   (pix, recipient))
     initial = dict(price=500, automatic=mp.ready(), manual=bool(pix and recipient and not mp.TOKEN),
@@ -166,10 +168,10 @@ def confirm_pix(c, order, reference, week):
 
 
 def checkout(c, row):
-    if row["checkout"]:
-        return {"checkout": mp.checkout_url(row["checkout"])}
     if not mp.ready():
         reject(503, "O checkout está temporariamente indisponível.")
+    if row["checkout"]:
+        return {"checkout": mp.checkout_url(row["checkout"])}
     c.commit()
     link = mp.checkout(row["id"], row["amount"])
     c.execute("UPDATE mp_orders SET checkout=coalesce(checkout,?) WHERE id=?", (link, row["id"]))

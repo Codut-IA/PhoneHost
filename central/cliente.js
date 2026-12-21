@@ -11,6 +11,7 @@ let orderTimer;
 let orderDelay = 15;
 let sessionCheck;
 let editing;
+let testTarget;
 let draft;
 let offer;
 let registering = false;
@@ -34,7 +35,7 @@ async function clientRequest(action, data = {}) {
 }
 
 function pendingPayment() {
-  return user && location.hash === '#pedidos' && user.orders.some(order =>
+  return user && user.mpReady !== false && location.hash === '#pedidos' && user.orders.some(order =>
     order.mp && !order.review && !order.closed && !order.paid && !order.requested);
 }
 
@@ -103,6 +104,9 @@ function signedIn(account) {
     throw Error('Estamos atualizando a área do cliente. Tente entrar novamente em instantes.');
   }
   session++;
+  testTarget = null;
+  byId('runner').close();
+  byId('testOutput').textContent = '';
   clearTimeout(sessionTimer);
   supportRequest = null;
   pendingSync = null;
@@ -171,6 +175,7 @@ async function sync(automatic = false) {
     setExpiry(data.sessionSeconds ?? 86400);
     render();
     if (confirmed) feedback('Pagamento confirmado. Consulte a validade do plano na visão geral.');
+    return true;
   } catch (error) {
     if (pendingSync !== request || user !== account) return;
     if (error.status === 401) expireSession();
@@ -240,15 +245,54 @@ function renderFiles() {
       const data = await clientRequest('read', {id:file.id});
       if (current === session) download(data.name, data.body);
     });
+    if (user.canTest && isActive() && file.bytes <= 4096) add('Testar', () => {
+      testTarget = {id:file.id,revision:file.revision,session};
+      byId('testOutput').hidden = true;
+      byId('testOutput').textContent = '';
+      byId('testName').textContent = file.name;
+      byId('runner').showModal();
+    });
     add('Excluir', async () => {
       if (!confirm('Excluir ' + file.name + ' permanentemente?')) return;
       await clientRequest('delete', {id:file.id, revision:file.revision});
-      await sync();
+      await refreshFiles('Arquivo excluído.');
     });
     row.append(info, actions);
     list.append(row);
   }
   if (!list.childElementCount) list.append(element('p',query ? 'Nenhum arquivo encontrado.' : 'Você ainda não salvou scripts.'));
+}
+
+byId('runner').onclose = () => {
+  if (byId('runner').open) return;
+  testTarget = null;
+  byId('testName').textContent = byId('testOutput').textContent = '';
+};
+byId('runTest').onclick = handle(async () => {
+  const target = testTarget;
+  if (!target || target.session !== session) return;
+  const output = byId('testOutput');
+  output.hidden = false;
+  output.textContent = 'Executando…';
+  try {
+    const result = await clientRequest('run',{id:target.id,revision:target.revision,consent:true});
+    if (testTarget === target) output.textContent = result.output || 'Concluído sem saída.';
+  } catch (error) {
+    if (testTarget === target) output.textContent = error.message;
+  }
+});
+
+async function refreshFiles(confirmed = '') {
+  const current = session;
+  if (confirmed) feedback(confirmed);
+  try {
+    const updated = await sync();
+    if (updated && current === session && !confirmed) feedback('Lista de arquivos atualizada.');
+  } catch (error) {
+    if (current !== session) return;
+    if (!confirmed) throw error;
+    feedback(confirmed + ' A lista pode estar desatualizada. Toque em Atualizar lista quando a conexão voltar.');
+  }
 }
 
 function openEditor(id, name, body, revision) {
@@ -279,6 +323,9 @@ byId('editorForm').onsubmit = handle(async () => {
   if (!user || session !== editing.session) throw Error('A sessão mudou. Copie o código antes de fechar.');
   const filename = byId('filename');
   const code = byId('code');
+  if (new Blob([code.value]).size > 131072) {
+    throw Error('O script ultrapassa 128 KiB. Baixe uma cópia antes de reduzir o código.');
+  }
   const savedEditor = editing;
   editing.saving = filename.readOnly = code.readOnly = true;
   try {
@@ -293,9 +340,15 @@ byId('editorForm').onsubmit = handle(async () => {
     if (editing === savedEditor) filename.readOnly = code.readOnly = false;
   }
   byId('editor').close();
-  await sync();
-  feedback('Arquivo salvo.');
+  await refreshFiles('Arquivo salvo.');
 });
+byId('refreshFiles').onclick = handle(() => refreshFiles());
+byId('downloadDraft').onclick = () => {
+  if (!editing || !user || editing.session !== session) return;
+  const name = byId('filename').value.trim();
+  const simple = /^[a-z0-9_-][a-z0-9_.-]{0,89}\.py$/i.test(name);
+  download(simple ? name.replace(/\.py$/i, '.py') : 'rascunho.py', byId('code').value);
+};
 byId('new').onclick = () => openEditor(null,'main.py','',null);
 byId('upload').onclick = () => byId('pick').click();
 byId('pick').onchange = handle(async () => {
@@ -304,8 +357,15 @@ byId('pick').onchange = handle(async () => {
   if (!file) return;
   if (file.size > 131072 || !file.name.toLowerCase().endsWith('.py')) throw Error('Escolha um .py de até 128 KiB.');
   const current = session;
-  const body = new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
-  if (current === session) openEditor(null,file.name,body,null);
+  const bytes = await file.arrayBuffer();
+  if (current !== session) return;
+  let body;
+  try {
+    body = new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+  } catch {
+    throw Error('Não foi possível ler o script. Salve o arquivo em UTF-8 e importe novamente.');
+  }
+  openEditor(null,file.name.replace(/\.py$/i, '.py'),body,null);
 });
 byId('code').oninput = updateSize;
 byId('query').oninput = renderFiles;
@@ -394,10 +454,14 @@ function renderOrders() {
     if (order.review) box.append(element('p','Pagamento em conferência. Aguarde o atendimento antes de pagar novamente.'));
     else if (order.paid) box.append(element('p','Pago em ' + when(order.paid)));
     else if (!order.closed && !order.requested && order.mp) {
-      actions.append(actionButton('Pagar no Mercado Pago', async () => {
-        const link = (await clientRequest('buy', {id:order.id})).checkout;
-        if (link) location.assign(link);
-      }));
+      if (user.mpReady === false) {
+        box.append(element('p','O pagamento pelo Mercado Pago está em pausa. Seu pedido continua registrado.'));
+      } else {
+        actions.append(actionButton('Pagar no Mercado Pago', async () => {
+          const link = (await clientRequest('buy', {id:order.id})).checkout;
+          if (link) location.assign(link);
+        }));
+      }
     } else if (!order.closed && !order.requested && order.pix_key) {
       box.append(element('p','Confira o titular ' + order.pix_owner + ' no banco. Informe o número do pedido ao atendimento para identificar o Pix.'), element('code',order.pix_key));
       actions.append(actionButton('Copiar chave', async () => {

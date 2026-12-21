@@ -8,7 +8,7 @@ import sys
 from http.client import HTTPException
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
-from urllib.request import build_opener, HTTPRedirectHandler, Request
+from urllib.request import build_opener, HTTPRedirectHandler, ProxyHandler, Request
 
 
 class SemRedirecionamento(HTTPRedirectHandler):
@@ -35,7 +35,10 @@ def testar(origem, admin=False):
     })
     try:
         try:
-            resposta = build_opener(SemRedirecionamento()).open(requisicao, timeout=8)
+            handlers = [SemRedirecionamento()]
+            if urlsplit(origem).hostname == "127.0.0.1":
+                handlers.append(ProxyHandler({}))
+            resposta = build_opener(*handlers).open(requisicao, timeout=8)
         except HTTPError as erro:
             resposta = erro
         with resposta:
@@ -125,6 +128,8 @@ def verificar_publicacao(site):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modo = parser.add_mutually_exclusive_group()
+    modo.add_argument("--portal", action="store_true", help="Consulta a API pública ligada ao servidor")
+    modo.add_argument("--local", action="store_true", help="Testa as duas APIs no aparelho sem túnel")
     modo.add_argument("--completo", action="store_true", help="Verifica cliente e administração em uma passagem")
     modo.add_argument("--verificar-publicacao", action="store_true",
                         help="Compara o HTML, o CSS e o JavaScript públicos com central/ nesta cópia do repositório")
@@ -142,6 +147,24 @@ def main():
         return verificar_publicacao(site)
     if not 1 <= args.porta <= 65535:
         parser.error("A porta deve estar entre 1 e 65535.")
+    if args.portal:
+        import conexao
+        ok, detail = testar(conexao.SITE)
+        print("Site principal ·", detail)
+        print("A API pública respondeu e exigiu login." if ok else "Confira o Worker, a chave e a opção 5.")
+        return 0 if ok else 1
+    if args.local:
+        local = f"http://127.0.0.1:{args.porta}"
+        sucesso = True
+        for area, admin in (("Cliente", False), ("Administração", True)):
+            ok, detalhe = testar(local, admin=admin)
+            print(f"{area} · {detalhe}")
+            sucesso = sucesso and ok
+        if sucesso:
+            print("As duas APIs locais responderam e exigiram login como esperado.")
+        else:
+            print(f"Confira se a Vereda está rodando em {local}.")
+        return 0 if sucesso else 1
     try:
         tunel = origem_https(args.tunel or os.getenv("PHONEHOST_CLIENT_ORIGIN")
                              or input("Cole a URL HTTPS do túnel ativo: "))

@@ -282,3 +282,65 @@ class ShopTests(unittest.TestCase):
                 self.assertEqual(provider.call_args.args[1]["items"][0]["unit_price"],6.35)
                 self.call("cancel",dict(id=order,request=True),self.customer)
                 self.call("admin/checkout",dict(id=order,key=self.admin_key),self.manager,409)
+
+
+class ArquivosEPedidos(unittest.TestCase):
+    setUp = ShopTests.setUp
+    call = ShopTests.call
+    save = ShopTests.save
+
+    def test_aba_antiga_nao_modifica_arquivo_recriado(self):
+        with closing(app.db()) as c, c:
+            c.execute("UPDATE users SET expires=4102444800")
+        def salvar(nome):
+            self.call("save", {"name":nome, "body":"original"}, self.customer)
+            item = self.call("state", cookie=self.customer)["files"][0]
+            return {"id":item["id"], "revision":item["revision"]}
+        antigo = salvar("original.py")
+        self.call("delete", antigo, self.customer)
+        app.setup()
+        novo = salvar("novo.py")
+        self.call("save", dict(antigo,name="antigo.py",body="errado"), self.customer, 404)
+        self.call("delete", antigo, self.customer, 404)
+        self.call("delete", novo, self.other, 404)
+        self.call("save", dict(novo,name="novo.py",body="alterado"), self.customer)
+        self.call("delete", novo, self.customer, 409)
+        self.assertEqual(self.call("read", novo, self.customer)["body"], "alterado")
+
+    def test_cli_e_pix_de_pedido_encerrado(self):
+        dados = self.save()
+        oid = self.call("buy",dados,self.customer)["id"]
+        with closing(app.db()) as c, c:
+            c.execute("UPDATE orders SET pix_key=NULL,pix_owner=NULL WHERE id=?", (oid,))
+        self.call("cancel", {"id":oid}, self.customer)
+        with patch.object(app,"PIX","teste"), patch.object(app,"OWNER","Outro"):
+            app.setup()
+        with closing(app.db()) as c:
+            self.assertIsNone(c.execute("SELECT pix_key FROM orders WHERE id=?", (oid,)).fetchone()[0])
+            self.assertEqual(next(app.order_lines(c)).split()[-1], "encerrado")
+
+    def test_cli_nao_confunde_conferencia_cancelamento_e_cobranca(self):
+        oid = self.call("buy",self.save(),self.customer)["id"]
+        with closing(app.db()) as c, c:
+            self.assertIn("pendente", next(app.order_lines(c)))
+            c.execute("INSERT INTO withdrawals(id,requested) VALUES(?,1)", (oid,))
+            self.assertIn("cancelamento solicitado", next(app.order_lines(c)))
+            c.execute("INSERT INTO payment_review(payment,id,reason,created) VALUES('a',?,'teste',1)", (oid,))
+            linha = next(app.order_lines(c))
+            self.assertIn("conferência", linha)
+            self.assertNotIn("pendente", linha)
+
+    def test_checkout_em_cache_sem_integracao(self):
+        with patch.object(mp, "ready", return_value=True):
+            oferta = dict(self.save(automatic=True), method="automatic")
+            url = "https://www.mercadopago.com.br/test"
+            with patch.object(mp, "request", return_value={"init_point":url}):
+                self.call("buy", oferta, self.customer)
+        order = self.call("state", cookie=self.customer)["orders"][0]
+        with patch.object(mp, "request") as provider:
+            self.call("buy", {"id":order["id"]}, self.customer, 503)
+            self.call("admin/checkout", {"id":order["id"],"key":self.admin_key}, self.manager, 503)
+            self.assertFalse(self.call("state", cookie=self.customer)["mpReady"])
+            with patch.object(mp, "ready", return_value=True):
+                self.assertEqual(self.call("buy", {"id":order["id"]}, self.customer)["checkout"], url)
+            provider.assert_not_called()
