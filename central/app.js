@@ -7,7 +7,7 @@ async function api(action, data = {}, signal) {
   let response;
   try {
     response = await fetch('/api/' + action, {
-      method: 'POST', credentials: 'same-origin', cache: 'no-store',
+      method: 'POST', credentials: action === 'shop' ? 'omit' : 'same-origin', cache: 'no-store',
       headers: {'Content-Type':'application/json', 'X-PhoneHost':'client'},
       body: JSON.stringify(data), signal
     });
@@ -82,15 +82,70 @@ function displayOffer(shop) {
     if (shop) node.textContent = money(shop.price);
   });
   document.querySelectorAll('[data-supplier]').forEach(node => {
-    node.textContent = shop && sellerText(shop) || 'Dados do fornecedor indisponíveis. Novas compras em pausa.';
+    node.textContent = shop
+      ? sellerText(shop) || 'Dados do fornecedor indisponíveis. Novas compras em pausa.'
+      : 'Não foi possível consultar os dados do fornecedor.';
   });
   document.querySelectorAll('[data-sale]').forEach(node => {
-    node.textContent = shop?.manual || shop?.automatic ? '' : 'Novas compras temporariamente indisponíveis.';
+    node.textContent = !shop || shop.manual || shop.automatic ? '' : 'Novas compras temporariamente indisponíveis.';
   });
   if (!shop) return;
   byId('notice').hidden = !shop.notice;
   byId('notice').textContent = shop.notice;
   document.querySelectorAll('[data-maintenance]').forEach(node => node.textContent = shop.maintenance);
+}
+
+function setupPublicOffer() {
+  const retry = byId('offerRetry');
+  const link = byId('offerLink');
+  const status = byId('offerStatus');
+  const period = byId('offerPeriod');
+  let loading = false;
+
+  async function refreshOffer() {
+    if (loading) return;
+    loading = true;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 12000);
+    if (retry) {
+      retry.setAttribute('aria-disabled', 'true');
+      status.textContent = 'Consultando preço e disponibilidade…';
+    }
+    try {
+      const shop = await api('shop', {}, controller.signal);
+      if (controller.signal.aborted || !Number.isSafeInteger(shop?.price) ||
+          shop.price < 100 || shop.price > 999999 ||
+          typeof shop.manual !== 'boolean' || typeof shop.automatic !== 'boolean' ||
+          ((shop.manual || shop.automatic) && !['supplier','document','address','email'].every(
+            field => typeof shop[field] === 'string' && shop[field].trim()))) {
+        throw Error('Oferta inválida.');
+      }
+      displayOffer(shop);
+      if (!retry) return;
+      period.hidden = false;
+      const available = shop.manual || shop.automatic;
+      link.hidden = !available;
+      if (available) {
+        status.textContent = retry.hidden ? '' : 'Preço atualizado. Confira os detalhes antes de comprar.';
+        if (document.activeElement === retry) link.focus();
+      }
+      retry.hidden = available;
+    } catch {
+      displayOffer(null);
+      if (retry) {
+        link.hidden = period.hidden = true;
+        document.querySelector('[data-price]').textContent = '7 dias';
+        status.textContent = 'Não foi possível consultar o preço. Confira sua conexão e tente novamente.';
+        retry.hidden = false;
+      }
+    } finally {
+      clearTimeout(timeout);
+      loading = false;
+      retry?.removeAttribute('aria-disabled');
+    }
+  }
+  if (retry) retry.onclick = refreshOffer;
+  refreshOffer();
 }
 
 const menu = byId('menu');
@@ -117,7 +172,7 @@ for (const button of document.querySelectorAll('[data-close]')) {
 }
 if (byId('printTerms')) byId('printTerms').onclick = () => window.print();
 if (byId('donate')) {
-  if (!byId('workspace')) api('shop').then(displayOffer).catch(() => displayOffer(null));
+  if (!byId('workspace')) setupPublicOffer();
   const dialog = byId('donate');
   const status = byId('giftFeedback');
   const details = byId('giftDetails');

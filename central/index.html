@@ -52,7 +52,7 @@
     </section>
     <div class="wrap split section">
       <section id="plano" class="card plan"><span class="eyebrow">Plano Essencial</span>
-        <h2 class="price"><span data-price>Consultar valor</span> <small>/ 7 dias</small></h2>
+        <h2 class="price"><span data-price data-nosnippet>7 dias</span> <small id="offerPeriod" hidden>/ 7 dias</small></h2>
         <p>Pagamento avulso, sem renovação automática.</p>
         <ul class="ticks">
           <li><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></svg> 100 MiB para até 1.000 scripts</li>
@@ -60,8 +60,12 @@
           <li><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></svg> Edição, importação e download</li>
         </ul>
         <p>O plano inclui armazenamento e edição. A execução de bots e modelos de IA fica fora da oferta.</p>
-        <a class="button primary" href="/cliente#comprar">Ver resumo do plano <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
-        <small data-sale></small>
+        <a class="button primary" id="offerLink" href="/cliente#comprar" hidden>Ver resumo do plano <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
+        <div data-nosnippet>
+          <button class="button secondary" type="button" id="offerRetry" aria-describedby="offerStatus" hidden>Consultar novamente</button>
+          <small id="offerStatus" data-sale role="status" aria-atomic="true">Consultando preço e disponibilidade…</small>
+          <noscript>Ative o JavaScript para consultar o plano.</noscript>
+        </div>
       </section>
       <section id="duvidas"><span class="eyebrow">Perguntas frequentes</span><h2>Antes de começar</h2>
         <details><summary>Posso testar o painel sem pagar?</summary><p>Sim. A conta é gratuita. Para salvar scripts, ative o plano na área do cliente.</p></details>
