@@ -32,3 +32,11 @@ O botão **Testar** permite interpretar um subconjunto de Python a pedido do tit
 
 - [Guia da operação](phonehost-cliente/LEIA-ME.md)
 - [Mercado Pago](phonehost-cliente/PAGAMENTOS.md)
+
+### Quando o site abre e o servidor não responde
+
+O indicador `configured` confirma apenas a configuração do Worker. No Termux, use `python ~/VeredaApp/atual verificar-site` em outra sessão. A mensagem **HTTP 401 · API de clientes reconhecida** confirma a resposta esperada sem login. Um 504 indica que a resposta não chegou a tempo. No celular, use **Tentar conexão novamente** antes de enviar credenciais. Se um pagamento ficou pendente, confira o histórico antes de pagar outra vez.
+
+O Worker permite a reconexão ao fechar um canal silencioso após duas rodadas de consultas de conta ou oferta que excederem o limite de 20 segundos, com até dois minutos entre os fins das rodadas. Consultas sobrepostas contam juntas. Qualquer outra operação encaminhada ou resposta recebida reinicia a contagem. O Worker aguarda o fim das operações pendentes e não reenvia pedidos. O conector em execução no Termux tenta se reconectar. Se o Android encerrou o processo, reinicie pelo mesmo método usado antes, incluindo o [assistente de pagamentos](phonehost-cliente/PAGAMENTOS.md) quando aplicável.
+
+Para reproduzir os cenários de silêncio, resposta tardia e pagamento concorrente sem acessar o servidor real, execute `node --test test-conexao.mjs`.

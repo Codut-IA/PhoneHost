@@ -715,7 +715,7 @@ byId('authForm').onsubmit = handle(async () => {
   if (sessionCheck) {
     sessionCheck.abort();
     sessionCheck = null;
-    byId('retrySession').disabled = false;
+    byId('retrySession').removeAttribute('aria-disabled');
     byId('retrySession').hidden = false;
   }
   byId('connectionStatus').textContent = '';
@@ -803,7 +803,7 @@ async function checkSession(event) {
   const current = session;
   const controller = new AbortController();
   sessionCheck = controller;
-  retry.disabled = true;
+  retry.setAttribute('aria-disabled','true');
   if (event) {
     byId('authForm').querySelector('.error').textContent = '';
     status.textContent = 'Consultando sua sessão…';
@@ -826,8 +826,8 @@ async function checkSession(event) {
         if (current === session) displayOffer(shop);
       }).catch(() => {});
     } else {
-      status.textContent = controller.signal.aborted
-        ? 'A consulta da sessão demorou demais. Tente novamente.'
+      status.textContent = controller.signal.aborted || error.status === 504
+        ? 'O servidor demorou a responder. Aguarde alguns segundos e tente reconectar sem informar a senha.'
         : 'Não foi possível consultar sua sessão. Tente conectar novamente.';
       retry.hidden = false;
     }
@@ -835,7 +835,7 @@ async function checkSession(event) {
     clearTimeout(timeout);
     if (sessionCheck === controller) {
       sessionCheck = null;
-      retry.disabled = false;
+      retry.removeAttribute('aria-disabled');
     }
   }
 }

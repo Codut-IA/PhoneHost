@@ -2,6 +2,8 @@
 // The Durable Object never persists customer data, cookies or requests.
 const fail = (status, error) => Response.json({error}, {status, headers:{'Cache-Control':'no-store'}});
 const unavailable = () => fail(503,'Servidor desconectado. Tente novamente em instantes.');
+const responseDeadline = 20000;
+const consecutiveWindow = 120000;
 const encoder = new TextEncoder();
 const keyPattern = /^[a-zA-Z0-9_-]{43}$/;
 
@@ -91,6 +93,35 @@ export class VeredaLink {
     this.pending.delete(id);
     task.resolve(response);
   }
+  // A round is a group of overlapping reads. Any answer (even late)
+  // or any other operation makes this entire round ineligible.
+  resetSilence(socket) {
+    for (const task of this.pending.values()) {
+      if (task.socket === socket) task.eligible = false;
+    }
+    if (socket.readyState === 1 && socket.deserializeAttachment()?.missedAt != null) socket.serializeAttachment(null);
+  }
+  timeout(id) {
+    const task = this.pending.get(id);
+    if (!task) return;
+    const {socket, eligible} = task;
+    this.finish(id,fail(504,task.lookup
+      ? 'Servidor sem resposta. Aguarde e tente consultar novamente.'
+      : 'Resposta pendente. Confira o histórico antes de repetir.'));
+    if (!eligible || socket.readyState !== 1) return;
+    for (const other of this.pending.values()) {
+      if (other.socket === socket) return;
+    }
+    // Keep only a timestamp across hibernation. Never send a probe or
+    // repeat the original request. The Termux connector owns reconnection.
+    const now = Date.now();
+    const previous = socket.deserializeAttachment()?.missedAt;
+    if (Number.isFinite(previous) && now >= previous && now - previous <= consecutiveWindow) {
+      socket.close(4001,'Servidor sem resposta');
+    } else {
+      socket.serializeAttachment({missedAt:now});
+    }
+  }
   disconnect(socket) {
     for (const [id, task] of this.pending) {
       if (socket === task.socket) this.finish(id,unavailable());
@@ -111,10 +142,13 @@ export class VeredaLink {
     const socket = this.ctx.getWebSockets().find(s => s.readyState === 1);
     if (!socket) return unavailable();
     if (this.pending.size >= 6) return fail(503,'Servidor ocupado. Aguarde alguns segundos.');
+    const lookup = packet.action === 'shop' || packet.action === 'state';
+    if (!lookup) this.resetSilence(socket);
+    const eligible = lookup && ![...this.pending.values()].some(t => t.socket === socket && !t.eligible);
     const id = crypto.randomUUID();
     return new Promise(resolve => {
-      const timer = setTimeout(()=>this.finish(id,fail(504,'Resposta pendente. Confira o histórico antes de repetir.')),20000);
-      this.pending.set(id,{socket,resolve,timer});
+      const timer = setTimeout(()=>this.timeout(id),responseDeadline);
+      this.pending.set(id,{socket,resolve,timer,lookup,eligible});
       // Never queue a disconnected request or replay a payment on reconnect.
       try { socket.send(JSON.stringify({id,packet})); }
       catch { this.finish(id,unavailable()); }
@@ -123,7 +157,9 @@ export class VeredaLink {
   webSocketMessage(socket, text) {
     let result;
     try { result = JSON.parse(text); } catch { return; }
-    const task = this.pending.get(result?.id);
+    if (typeof result?.id !== 'string') return;
+    this.resetSilence(socket);
+    const task = this.pending.get(result.id);
     if (!task || task.socket !== socket) return;
     const {id,status,body,cookie} = result;
     if (!Number.isInteger(status) || status < 200 || status > 599 || typeof body !== 'string')
