@@ -15,6 +15,31 @@ let testTarget;
 let draft;
 let offer;
 let registering = false;
+let filePage = 0;
+let orderFilter = 'all';
+const perPage = 20;
+let expiryTimer;
+const newest = (a,b) => b.updated-a.updated || b.id-a.id;
+const hasChanges = () => editing && (editing.name !== byId('filename').value || editing.body !== byId('code').value);
+
+function concealPassword() {
+  byId('password').type = 'password';
+  byId('reveal').setAttribute('aria-pressed','false');
+  byId('caps').hidden = true;
+}
+
+byId('reveal').onclick = () => {
+  const field = byId('password');
+  const reveal = field.type === 'password';
+  field.type = reveal ? 'text' : 'password';
+  byId('reveal').setAttribute('aria-pressed',String(reveal));
+  field.focus();
+};
+byId('password').onkeyup = event => {
+  byId('caps').hidden = !event.getModifierState('CapsLock');
+};
+byId('password').onblur = () => { byId('caps').hidden = true; };
+
 let buying = location.hash === '#comprar';
 let session = 0;
 const isActive = () => user && user.expires > Date.now() / 1000;
@@ -60,8 +85,13 @@ function selectPage() {
   if (!user) {
     registering = hash === 'cadastro';
     byId('authTitle').textContent = registering ? 'Crie sua conta' : 'Entre na sua conta';
-    byId('authGo').textContent = registering ? 'Criar conta' : 'Entrar';
-    byId('toggle').textContent = registering ? 'Já tenho uma conta' : 'Criar uma conta';
+    concealPassword();
+    byId('authAction').textContent = registering ? 'Criar conta' : 'Entrar';
+    byId('authSummary').textContent = registering ? 'Crie seu acesso antes de escolher um plano.' : 'Acesse seus scripts, plano e pedidos.';
+    byId('switchLabel').textContent = registering ? 'Já tem uma conta?' : 'Ainda não tem conta?';
+    byId('usernameHint').hidden = byId('passwordHint').hidden = !registering;
+    byId('password').placeholder = registering ? 'Crie uma senha' : 'Sua senha';
+    byId('toggle').textContent = registering ? 'Entrar' : 'Criar conta';
     byId('agreement').hidden = !registering;
     byId('agree').required = registering;
     byId('password').minLength = registering ? 12 : 1;
@@ -104,6 +134,13 @@ function signedIn(account) {
     throw Error('Estamos atualizando a área do cliente. Tente entrar novamente em instantes.');
   }
   session++;
+  clearTimeout(expiryTimer);
+  filePage = 0;
+  orderFilter = 'all';
+  for (const button of document.querySelectorAll('[data-filter]')) button.setAttribute('aria-pressed',String(button.dataset.filter === 'all'));
+  byId('sortFiles').value = 'recent';
+  byId('identityBar').hidden = !account;
+  concealPassword();
   testTarget = null;
   byId('runner').close();
   byId('testOutput').textContent = '';
@@ -143,13 +180,16 @@ function signedIn(account) {
     draft = null;
   } else {
     byId('authForm').reset();
-    for (const key of ['fileList','orderList','tickets','welcome','expiry','accountInfo','fileCount','planStatus']) {
+    for (const key of ['fileList','orderList','tickets','welcome','expiry','accountInfo','fileCount','planStatus','userName',
+      'avatar','usedBytes','capacity','pendingText','recents','planTitle','fileResult','pageNo','testName','planCost']) {
       byId(key).replaceChildren();
     }
+    byId('orderStatus').textContent = '';
     byId('usage').value = 0;
     byId('usage').removeAttribute('aria-valuetext');
     byId('checkout').close();
     byId('purchaseForm').reset();
+    offer = null;
     clearEditor();
   }
   selectPage();
@@ -173,7 +213,10 @@ async function sync(automatic = false) {
     orderDelay = 15;
     user = data;
     setExpiry(data.sessionSeconds ?? 86400);
-    render();
+    // Evite remover o foco dos botões a cada consulta automática sem mudança.
+    if (!automatic || data.expires !== account.expires || data.mpReady !== account.mpReady ||
+        ['files','orders','shop'].some(key => JSON.stringify(data[key]) !== JSON.stringify(account[key]))) render();
+    if (confirmed && orderFilter === 'open') setOrderFilter('all');
     if (confirmed) feedback('Pagamento confirmado. Consulte a validade do plano na visão geral.');
     return true;
   } catch (error) {
@@ -195,21 +238,83 @@ function formatSize(bytes) {
   return (bytes / (mib ? 1048576 : 1024)).toLocaleString('pt-BR',{maximumFractionDigits:2}) + (mib ? ' MiB' : ' KiB');
 }
 
+function orderState(order) {
+  if (order.review) return 'Em conferência';
+  if (order.requested && !order.answered) return 'Cancelamento solicitado';
+  if (order.closed) return 'Pedido encerrado';
+  if (order.paid) return 'Pagamento confirmado';
+  return 'Aguardando pagamento';
+}
+
+function openOrder(order) {
+  return order.review || (order.requested && !order.answered) || (!order.paid && !order.closed);
+}
+
 function render() {
   displayOffer(user.shop);
+  const active = isActive();
+  const pending = user.orders.find(order => !order.paid && !order.closed);
+  const attention = pending || user.orders.find(openOrder);
+  byId('userName').textContent = user.login;
+  byId('avatar').textContent = user.login.slice(0,2).toUpperCase();
   byId('welcome').textContent = 'Olá, ' + user.login;
-  byId('planStatus').textContent = isActive() ? 'Plano ativo' : 'Plano inativo';
-  byId('expiry').textContent = user.expires ? 'Validade em ' + when(user.expires) : 'Ative o plano para salvar seus scripts.';
-  const pending = user.orders.some(order => !order.paid && !order.closed);
-  byId('buy').textContent = pending ? 'Ver pedido pendente' : isActive() ? 'Renovar por 7 dias' : 'Ver plano';
+  byId('planStatus').textContent = active ? 'Ativo' : 'Inativo';
+  byId('planStatus').setAttribute('data-active',String(!!active));
+  const days = Math.ceil((user.expires-Date.now()/1000)/86400);
+  byId('planTitle').textContent = active ? (days === 1 ? 'Último dia' : days + ' dias restantes')
+    : user.expires ? 'Plano vencido' : '7 dias de acesso';
+  byId('expiry').textContent = user.expires ? (active ? 'Até ' : 'Venceu em ') + when(user.expires) :
+    'Edite e salve seus scripts Python.';
+  clearTimeout(expiryTimer);
+  if (active) {
+    const remaining = user.expires*1000-Date.now();
+    expiryTimer = setTimeout(() => {
+      if (user) {
+        render();
+        if (editing) updateSize();
+      }
+    },Math.max(1000,remaining % 86400000 + 500));
+  }
+  byId('pendingLink').hidden = !attention;
+  byId('pendingText').textContent = attention ? orderState(attention) + ' · ' + money(attention.amount) : '';
+  byId('buy').textContent = pending ? 'Acompanhar pedido' : active ? 'Renovar plano' : 'Ver plano';
+  byId('planCost').textContent = pending ? '' : (user.shop.manual || user.shop.automatic) ?
+    money(user.shop.price) + ' / 7 dias' : 'Vendas em pausa';
+  byId('homeActions').hidden = byId('fileActions').hidden = !active;
+  byId('inactiveHint').hidden = active;
   const used = user.files.reduce((total, file) => total + file.bytes, 0);
-  const storage = formatSize(used) + ' de ' + formatSize(user.quota) + ' usados';
+  byId('usedBytes').textContent = formatSize(used);
+  byId('capacity').textContent = 'de ' + formatSize(user.quota);
   byId('fileCount').textContent = user.files.length + (user.files.length === 1 ? ' arquivo' : ' arquivos');
-  byId('accountInfo').textContent = storage;
+  byId('accountInfo').textContent = formatSize(Math.max(0,user.quota-used)) + ' livres';
   byId('usage').value = used / user.quota * 100;
-  byId('usage').setAttribute('aria-valuetext', storage);
+  byId('usage').setAttribute('aria-valuetext',formatSize(used) + ' de ' + formatSize(user.quota) + ' usados');
+  const recents = byId('recents');
+  recents.replaceChildren();
+  byId('emptyRecent').hidden = user.files.length > 0;
+  byId('emptyHint').textContent = active ? 'Escolha Novo script ou importe um arquivo .py do seu dispositivo.'
+    : 'Com o plano ativo, seus arquivos salvos ficam disponíveis aqui.';
+  for (const file of [...user.files].sort(newest).slice(0,4)) {
+    const button = actionButton('', () => editFile(file));
+    button.setAttribute('aria-label','Abrir ' + file.name);
+    button.append(fileIcon(), element('strong', file.name), element('small',formatSize(file.bytes)),
+      element('small',when(file.updated)),element('span','›','chevron'));
+    recents.append(button);
+  }
   renderFiles();
   renderOrders();
+}
+
+function fileIcon() {
+  const badge = element('span','.py','py-icon');
+  badge.setAttribute('aria-hidden','true');
+  return badge;
+}
+
+async function editFile(file) {
+  const current = session;
+  const data = await clientRequest('read', {id:file.id});
+  if (current === session) openEditor(file.id, data.name, data.body, data.revision);
 }
 
 function download(name, body) {
@@ -225,9 +330,23 @@ function renderFiles() {
   const list = byId('fileList');
   const query = byId('query').value.trim().toLowerCase();
   list.replaceChildren();
-  for (const file of user.files.filter(item => item.name.toLowerCase().includes(query))) {
+  const matches = user.files.filter(item => item.name.toLowerCase().includes(query));
+  const sort = byId('sortFiles').value;
+  matches.sort(sort === 'name' ? (a,b)=>a.name.localeCompare(b.name,'pt-BR',{numeric:true})
+    : sort === 'size' ? (a,b)=>b.bytes-a.bytes || newest(a,b) : newest);
+  const pages = Math.max(1,Math.ceil(matches.length/perPage));
+  filePage = Math.min(Math.max(0,filePage),pages-1);
+  const start = filePage*perPage;
+  const count = matches.length;
+  byId('fileResult').textContent = count ? (pages>1 ? (start+1) + '–' + Math.min(start+perPage,count) + ' de ' : '') +
+    count + (count === 1 ? ' arquivo' : ' arquivos') : '';
+  byId('pages').hidden = pages===1;
+  byId('pageNo').textContent = (filePage+1) + ' de ' + pages;
+  byId('previous').disabled = filePage===0;
+  byId('next').disabled = filePage===pages-1;
+  for (const file of matches.slice(start,start+perPage)) {
     const row = element('div', undefined, 'row');
-    const info = element('div');
+    const info = element('div',undefined,'file-info');
     info.append(element('strong', file.name), element('small', formatSize(file.bytes) + ' · ' + when(file.updated)));
     const actions = element('div', undefined, 'actions');
     function add(label, handler) {
@@ -235,11 +354,7 @@ function renderFiles() {
       button.setAttribute('aria-label', label + ' ' + file.name);
       actions.append(button);
     }
-    add('Editar', async () => {
-      const current = session;
-      const data = await clientRequest('read', {id:file.id});
-      if (current === session) openEditor(file.id, data.name, data.body, data.revision);
-    });
+    add('Editar', () => editFile(file));
     add('Baixar', async () => {
       const current = session;
       const data = await clientRequest('read', {id:file.id});
@@ -257,10 +372,20 @@ function renderFiles() {
       await clientRequest('delete', {id:file.id, revision:file.revision});
       await refreshFiles('Arquivo excluído.');
     });
-    row.append(info, actions);
+    row.append(fileIcon(),info,actions);
     list.append(row);
   }
-  if (!list.childElementCount) list.append(element('p',query ? 'Nenhum arquivo encontrado.' : 'Você ainda não salvou scripts.'));
+  if (!count) {
+    const empty = element('div',undefined,'empty');
+    empty.append(element('h3',query ? 'Nenhum arquivo encontrado' : 'Você ainda não salvou scripts'));
+    if (query) empty.append(actionButton('Limpar busca', () => {
+      byId('query').value = '';
+      renderFiles();
+      byId('query').focus();
+    }));
+    else empty.append(element('p',isActive() ? 'Crie um script ou importe um arquivo .py de até 128 KiB.' : 'Ative o plano para criar ou importar arquivos.'));
+    list.append(empty);
+  }
 }
 
 byId('runner').onclose = () => {
@@ -308,19 +433,31 @@ function openEditor(id, name, body, revision) {
 function clearEditor() {
   editing = null;
   byId('editorForm').reset();
+  byId('changes').textContent = '';
   byId('code').readOnly = byId('filename').readOnly = false;
   byId('size').textContent = '';
 }
+window.addEventListener('beforeunload', event => {
+  if (!byId('editor').open || !hasChanges()) return;
+  event.preventDefault();
+  event.returnValue = true;
+});
 function updateSize() {
-  byId('size').textContent = formatSize(new Blob([byId('code').value]).size) + ' de 128 KiB';
+  const bytes = new Blob([byId('code').value]).size;
+  byId('size').textContent = formatSize(bytes) + ' de 128 KiB';
+  byId('changes').textContent = bytes>131072 ? 'Limite excedido' : hasChanges() ? 'Alterações não salvas' : '';
+  byId('editorHint').hidden = isActive();
+  byId('saveFile').hidden = !isActive();
+  byId('saveFile').disabled = !isActive() || !!editing?.saving;
 }
 byId('editor').addEventListener('cancel', event => {
-  const changed = editing.name !== byId('filename').value || editing.body !== byId('code').value;
-  if (editing.saving || (changed && !confirm('Descartar as alterações deste script?'))) event.preventDefault();
+  const changed = hasChanges();
+  if (editing?.saving || (changed && !confirm('Descartar as alterações deste script?'))) event.preventDefault();
 });
 byId('editor').onclose = () => { if (!byId('editor').open) clearEditor(); };
 byId('editorForm').onsubmit = handle(async () => {
   if (!user || session !== editing.session) throw Error('A sessão mudou. Copie o código antes de fechar.');
+  if (!isActive()) throw Error('Baixe uma cópia ou ative o plano para salvar.');
   const filename = byId('filename');
   const code = byId('code');
   if (new Blob([code.value]).size > 131072) {
@@ -368,10 +505,27 @@ byId('pick').onchange = handle(async () => {
   openEditor(null,file.name.replace(/\.py$/i, '.py'),body,null);
 });
 byId('code').oninput = updateSize;
-byId('query').oninput = renderFiles;
+byId('quickNew').onclick = () => byId('new').click();
+byId('quickImport').onclick = () => byId('upload').click();
+byId('query').oninput = byId('sortFiles').onchange = () => { filePage = 0; renderFiles(); };
+function changeFilePage(delta) {
+  filePage += delta;
+  renderFiles();
+  focusPage();
+}
+byId('previous').onclick = () => changeFilePage(-1);
+byId('next').onclick = () => changeFilePage(1);
+byId('filename').oninput = updateSize;
+byId('editorForm').onkeydown = event => {
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
+    event.preventDefault();
+    if (isActive() && !editing.saving) byId('editorForm').requestSubmit();
+  }
+};
 
 async function openCheckout() {
   if (user.orders.some(order => !order.paid && !order.closed)) {
+    setOrderFilter('all');
     location.hash = 'pedidos';
     return;
   }
@@ -399,27 +553,61 @@ async function openCheckout() {
     label.append(radio, name);
     fields.append(label);
   }
+  updateMethod();
   const paused = !offer.automatic && !offer.manual;
   byId('consent').hidden = byId('place').hidden = paused;
   byId('accept').disabled = paused;
   if (paused) fields.append(element('p','Novas compras temporariamente indisponíveis.'));
   byId('checkout').showModal();
 }
+function updateMethod() {
+  const method = byId('methods').querySelector('input:checked')?.value;
+  byId('methodHint').textContent = method === 'automatic'
+    ? 'Você vai pagar no site do Mercado Pago. Acompanhe a confirmação em Pedidos.'
+    : method === 'manual' ? 'A chave Pix aparece em Pedidos. A conferência é manual e leva até um dia útil.' : '';
+  byId('place').textContent = method === 'automatic' ? 'Ir ao Mercado Pago' : 'Gerar pedido Pix';
+}
+
+function goToCheckout(link) {
+  if (typeof link !== 'string' || !/^https:\/\/(?:www|sandbox)\.mercadopago\.com\.br\//i.test(link) || /[\s\\]/.test(link)) {
+    throw Error('Não foi possível abrir o Mercado Pago. Confira o pedido antes de tentar novamente.');
+  }
+  location.assign(link);
+}
+
+byId('methods').onchange = updateMethod;
 byId('buy').onclick = handle(openCheckout);
 byId('purchaseForm').onsubmit = handle(async () => {
-  const result = await clientRequest('buy', {
-    revision:offer.revision, amount:offer.price,
-    terms:termsVersion, accepted:byId('accept').checked, method:new FormData(byId('purchaseForm')).get('method')
-  });
-  if (result.checkout) {
-    location.assign(result.checkout);
-    return;
+  const current = session;
+  const method = new FormData(byId('purchaseForm')).get('method');
+  let message = 'Pedido recebido. Confira o valor e o titular antes de pagar.';
+  try {
+    const result = await clientRequest('buy', {
+      revision:offer.revision, amount:offer.price,
+      terms:termsVersion, accepted:byId('accept').checked, method
+    });
+    if (result.checkout) {
+      if (byId('checkout').open) return goToCheckout(result.checkout);
+      message = 'Pedido registrado. Continue o pagamento em Pedidos.';
+    } else if (method === 'automatic') {
+      message = 'Já existe um pedido. Confira a forma de pagamento antes de continuar.';
+    }
+  } catch (error) {
+    if (current !== session || (error.status && error.status < 500 && error.status !== 408)) throw error;
+    // O servidor pode ter registrado a compra antes da falha do provedor.
+    // Consulte o estado sem repetir a criação do pedido.
+    message = 'Não foi possível concluir a compra. Confira os pedidos em aberto antes de tentar de novo.';
   }
   byId('checkout').close();
+  setOrderFilter('all');
   history.replaceState(null,'','#pedidos');
   selectPage();
-  await sync();
-  feedback('Pedido recebido. Confira o valor e o titular antes de pagar.');
+  focusPage();
+  try {
+    if (await sync()) feedback(message);
+  } catch (error) {
+    if (current === session) feedback('Não foi possível consultar o pedido. Toque em Atualizar antes de tentar pagar novamente.');
+  }
 });
 
 async function receipt(order) {
@@ -441,25 +629,50 @@ async function receipt(order) {
   }
   download('vereda-' + order.id + '.txt',content.join('\n'));
 }
+function setOrderFilter(value) {
+  orderFilter = value;
+  if (user) renderOrders();
+}
+for (const button of document.querySelectorAll('[data-filter]')) {
+  button.onclick = () => setOrderFilter(button.dataset.filter);
+}
+byId('pendingLink').onclick = () => setOrderFilter('open');
 function renderOrders() {
   const list = byId('orderList');
   list.replaceChildren();
-  if (!user.orders.length) list.append(element('p','Nenhum pedido registrado.'));
-  for (const order of user.orders) {
+  for (const button of document.querySelectorAll('[data-filter]')) {
+    button.setAttribute('aria-pressed',String(button.dataset.filter === orderFilter));
+  }
+  const orders = user.orders.filter(order => orderFilter === 'all' ||
+    (orderFilter === 'open' && openOrder(order)) || (orderFilter === 'paid' && order.paid) ||
+    (orderFilter === 'closed' && order.closed));
+  if (!orders.length) {
+    const empty = element('div',undefined,'card empty');
+    empty.append(element('h3',user.orders.length ? 'Nenhum pedido neste filtro' : 'Você ainda não tem pedidos'));
+    if (user.orders.length) empty.append(actionButton('Ver todos',()=>setOrderFilter('all')));
+    else {
+      const link = element('a','Consultar plano','button');
+      link.href = '#comprar';
+      empty.append(link);
+    }
+    list.append(empty);
+  }
+  for (const order of orders) {
     const box = element('article', undefined, 'card order');
     const actions = element('div', undefined, 'actions');
-    box.append(element('span', order.paid ? 'Pagamento confirmado' : order.closed ? 'Pedido encerrado' : 'Pagamento pendente', 'eyebrow'),
+    box.append(element('span', orderState(order), 'status-label ' + (openOrder(order) ? 'waiting' : order.paid ? 'success' : 'closed')),
       element('h2','Essencial · ' + money(order.amount)),
       element('p','Pedido ' + order.id + ' · ' + when(order.created) + (order.mp ? ' · Mercado Pago' : ' · Pix manual')));
     if (order.review) box.append(element('p','Pagamento em conferência. Aguarde o atendimento antes de pagar novamente.'));
     else if (order.paid) box.append(element('p','Pago em ' + when(order.paid)));
     else if (!order.closed && !order.requested && order.mp) {
+      if (user.mpReady !== false) box.append(element('p','Já pagou? Esta página verifica a confirmação automaticamente. Aguarde antes de pagar de novo.'));
       if (user.mpReady === false) {
         box.append(element('p','O pagamento pelo Mercado Pago está em pausa. Seu pedido continua registrado.'));
       } else {
         actions.append(actionButton('Pagar no Mercado Pago', async () => {
           const link = (await clientRequest('buy', {id:order.id})).checkout;
-          if (link) location.assign(link);
+          goToCheckout(link);
         }));
       }
     } else if (!order.closed && !order.requested && order.pix_key) {
@@ -473,7 +686,7 @@ function renderOrders() {
     if (order.requested) {
       box.append(element('p','Solicitação de cancelamento recebida em ' + when(order.requested) + '. Protocolo ' + order.id + '.'));
       if (order.response) box.append(element('p','Resposta da equipe em ' + when(order.answered) + ' · ' + order.response));
-    } else {
+    } else if (!order.closed) {
       actions.append(actionButton('Solicitar cancelamento', async () => {
         if (!confirm('Solicitar o cancelamento do pedido ' + order.id + '? A equipe receberá a solicitação para análise e estorno, quando aplicável.')) return;
         await clientRequest('cancel', {id:order.id,request:true});
@@ -511,6 +724,7 @@ byId('authForm').onsubmit = handle(async () => {
     ...(registering ? {accepted:byId('agree').checked, terms:termsVersion} : {})
   });
   signedIn(account);
+  focusPage();
   byId('retrySession').hidden = true;
   sessionChannel?.postMessage('session-ended');
 });
@@ -562,9 +776,25 @@ byId('refresh').onclick = handle(async () => {
     if (!pendingPayment() || orderDelay === 15) throw error;
   }
 });
+function focusPage() {
+  if (!user || ['checkout','editor','runner'].some(key => byId(key).open)) return;
+  document.querySelector('#workspace section:not([hidden]) h1')?.focus({preventScroll:true});
+  window.scrollTo?.({top:0,behavior:'instant'});
+}
+for (const link of document.querySelectorAll('a[href="#conteudo"]')) {
+  link.onclick = event => {
+    event.preventDefault();
+    if (user) focusPage();
+    else {
+      byId('username').focus({preventScroll:true});
+      window.scrollTo?.({top:0,behavior:'instant'});
+    }
+  };
+}
 window.addEventListener('hashchange', () => {
   feedback('');
   selectPage();
+  focusPage();
 });
 async function checkSession(event) {
   if (user || sessionCheck || byId('authGo').disabled) return;

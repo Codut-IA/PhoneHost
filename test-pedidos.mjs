@@ -104,3 +104,34 @@ test('Pix manual, revisão, cancelamento, encerramento e saída da seção',asyn
   assert.deepEqual(p.delays(),[]);
   assert.equal(p.node('workspace').hidden,true);
 });
+
+test('visão geral aponta a pendência, prioriza revisão e remove o aviso ao confirmar',async () => {
+  const p = await start();
+  assert.equal(p.node('pendingLink').hidden,false);
+  assert.match(p.node('pendingText').textContent,/Aguardando pagamento/);
+  assert.equal(p.node('buy').textContent,'Acompanhar pedido');
+  p.fire();
+  p.requests[0].reply(200,account({...pending,paid:1}));
+  await tick();
+  assert.equal(p.node('pendingLink').hidden,true);
+  assert.equal(p.node('pendingText').textContent,'');
+  for (const [change,pattern] of [[{review:true,paid:1},/Em conferência/],
+    [{requested:1,paid:2},/Cancelamento solicitado/]]) {
+    const review = await start({...pending,...change});
+    assert.match(review.node('pendingText').textContent,pattern);
+    assert.equal(review.node('pendingLink').hidden,false);
+  }
+});
+
+test('as ações de criação aparecem após a ativação do plano',async () => {
+  const p = await start();
+  assert.equal(p.node('fileActions').hidden,true);
+  assert.equal(p.node('homeActions').hidden,true);
+  p.fire();
+  p.requests[0].reply(200,{...account({...pending,paid:1}),expires:Math.floor(Date.now()/1000)+604800});
+  await tick();
+  assert.equal(p.node('planStatus').textContent,'Ativo');
+  assert.equal(p.node('fileActions').hidden,false);
+  assert.equal(p.node('homeActions').hidden,false);
+  assert.equal(p.node('buy').textContent,'Renovar plano');
+});
