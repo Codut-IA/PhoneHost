@@ -26,10 +26,20 @@ export async function onRequest({request, env, bridge}) {
     const session = (request.headers.get('Cookie') || '').split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'=') && /^[\w-]+$/.test(x.slice(cookieName.length+1)));
     if (session) headers.set('Cookie',session);
   }
+  // Only after method, origin, client header, route and media type checks.
+  // A disconnected peer cannot attest to revocation in SQLite.
+  const localLogout = bridge && url.pathname === '/api/logout' && headers.has('Cookie');
+  const browserExit = status => Response.json({
+    code:'client_logout_local', error:'Saída somente neste navegador. O servidor não confirmou o encerramento da sessão.'
+  }, {status, headers:{
+    'Set-Cookie':'ph_client=; Path=/; HttpOnly; SameSite=Strict; Secure; Max-Age=0',
+    'Cache-Control':'no-store', 'X-Content-Type-Options':'nosniff', 'Referrer-Policy':'no-referrer'
+  }});
   try {
     const resp = bridge ? await bridge(request,env,headers) : await fetch(upstream.origin+url.pathname+(webhook ? url.search : ''),{
       method:'POST',headers,body:request.body,redirect:'manual'
     });
+    if (localLogout && resp.status >= 500) return browserExit(resp.status);
     if (url.pathname === '/api/admin/dashboard' && resp.status === 404) {
       return fail(502,'Confira a versão do servidor e a conexão do túnel.');
     }
@@ -52,6 +62,8 @@ export async function onRequest({request, env, bridge}) {
       }
     }
     return new Response(resp.body,{status:resp.status,headers:out});
-  } catch {return fail(503,'Falha na conexão. Tente novamente em instantes.');}
+  } catch {
+    return localLogout ? browserExit(503) : fail(503,'Falha na conexão. Tente novamente em instantes.');
+  }
 }
 

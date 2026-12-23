@@ -148,3 +148,52 @@ test('compra continua recebendo a resposta quando as consultas expiram',async()=
   order.reply();
   assert.equal((await order.response).status,200);
 });
+
+test('saída com o conector indisponível expira só o cookie do cliente e mantém a falha HTTP',async()=>{
+  const client = 'ph_client='+'a'.repeat(43);
+  const cookies = 'vereda_admin='+'b'.repeat(43)+'; '+client;
+  for (const status of [503,504,'offline']) {
+    const sent=[];
+    const cfg={...env,VEREDA_LINK:{idFromName:n=>n,get:()=>({fetch:async (_,opts)=>{
+      sent.push(JSON.parse(opts.body));
+      if (status==='offline') throw Error('offline');
+      return Response.json({error:'indisponível'},{status});
+    }})}};
+    const res = await worker.fetch(api('logout',{account:'teste'},cookies),cfg);
+    assert.equal(res.status,status==='offline'?503:status);
+    assert.equal(res.headers.get('Cache-Control'),'no-store');
+    assert.equal(res.headers.get('Set-Cookie'),'ph_client=; Path=/; HttpOnly; SameSite=Strict; Secure; Max-Age=0');
+    assert.equal((await res.json()).code,'client_logout_local');
+    assert.deepEqual(sent,[{action:'logout',body:'{"account":"teste"}',cookie:client}]);
+  }
+});
+
+test('falha em outras ações, outra origem e saída inválida não limpam cookies',async()=>{
+  const client = 'ph_client='+'z'.repeat(43);
+  const wrongOrigin = api('logout',{},client);
+  wrongOrigin.headers.set('Origin','https://outro.example');
+  const wrongHeader = api('logout',{},client);
+  wrongHeader.headers.delete('X-PhoneHost');
+  const wrongType = api('logout',{},client);
+  wrongType.headers.set('Content-Type','text/plain');
+  for (const req of [wrongOrigin,wrongHeader,wrongType,new Request(local+'/api/logout'),
+    api('logout',{},'vereda_admin=abc'),api('logout',{x:'a'.repeat(16385)},client),
+    ...['state','shop','login','register','buy','mp-webhook','admin/logout'].map(a=>api(a,{},client))]) {
+    const res=await worker.fetch(req,env);
+    assert.equal(res.ok,false);
+    assert.equal(res.headers.get('Set-Cookie'),null);
+    assert.notEqual((await res.json()).code,'client_logout_local');
+  }
+});
+
+test('saída confirmada e troca de conta preservam a decisão do servidor',async()=>{
+  const cookie = 'ph_client='+'c'.repeat(43);
+  for (const status of [200,401]) {
+    const cfg={...env,VEREDA_LINK:{idFromName:n=>n,get:()=>({fetch:async()=>Response.json({},
+      {status,headers:status===200 ? {'Set-Cookie':'ph_client='} : {}})})}};
+    const res=await worker.fetch(api('logout',{account:'teste'},cookie),cfg);
+    assert.equal(res.status,status);
+    assert.equal(res.headers.get('Set-Cookie'),status===200?'ph_client=; Path=/; HttpOnly; SameSite=Strict; Secure; Max-Age=0':null);
+    assert.deepEqual(await res.json(),{});
+  }
+});

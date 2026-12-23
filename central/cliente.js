@@ -703,13 +703,53 @@ function renderOrders() {
   }
 }
 
+// Hide the account before waiting for a network that may be unavailable.
+// Retain only the account name in memory for a deliberate retry on this tab.
+let logoutAccount = null;
+async function finishLogout() {
+  const retry = byId('retryLogout');
+  if (!logoutAccount || user || byId('authGo').disabled) return;
+  const status = byId('connectionStatus');
+  const current = session;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 30000);
+  byId('authGo').disabled = true;
+  retry.hidden = true;
+  status.textContent = 'Encerrando sua sessão…';
+  byId('authTitle').focus();
+  try {
+    await api('logout', {account:logoutAccount}, controller.signal);
+    if (current !== session) return;
+    logoutAccount = null;
+    status.textContent = 'Você saiu da conta.';
+  } catch (error) {
+    if (current !== session) return;
+    if (error.code === 'client_logout_local') {
+      logoutAccount = null;
+      status.textContent = 'Você saiu neste navegador. O servidor não confirmou a saída. Quando a conexão voltar, entre na mesma conta para invalidar a sessão anterior.';
+    } else if (error.status === 401) {
+      logoutAccount = null;
+      status.textContent = 'Sessão expirada ou conta alterada em outra aba. Confira as outras abas antes de sair.';
+    } else {
+      status.textContent = 'A conta foi ocultada, mas a sessão pode continuar ativa. Tente sair de novo com internet ou apague os dados deste site no navegador antes de deixar o aparelho.';
+      retry.hidden = false;
+    }
+  } finally {
+    clearTimeout(timeout);
+    byId('authGo').disabled = false;
+  }
+}
+
 byId('account').onclick = handle(async () => {
-  try { await clientRequest('logout'); } catch (error) { if (error.status !== 401) throw error; }
+  if (!user) return;
+  logoutAccount = user.login;
   history.replaceState(null,'','#entrar');
   signedIn(null);
-  sessionChannel?.postMessage('session-ended');
-  feedback('Você saiu da conta.');
+  byId('retrySession').hidden = true;
+  sessionChannel?.postMessage('logout-started');
+  await finishLogout();
 });
+byId('retryLogout').onclick = handle(finishLogout);
 byId('toggle').onclick = () => location.hash = registering ? 'entrar' : 'cadastro';
 byId('authForm').onsubmit = handle(async () => {
   if (sessionCheck) {
@@ -718,17 +758,42 @@ byId('authForm').onsubmit = handle(async () => {
     byId('retrySession').removeAttribute('aria-disabled');
     byId('retrySession').hidden = false;
   }
-  byId('connectionStatus').textContent = '';
+  if (!logoutAccount) byId('connectionStatus').textContent = '';
   const account = await api(registering ? 'register' : 'login', {
     login:byId('username').value, password:byId('password').value,
     ...(registering ? {accepted:byId('agree').checked, terms:termsVersion} : {})
   });
+  logoutAccount = null;
+  byId('retryLogout').hidden = true;
+  byId('connectionStatus').textContent = '';
   signedIn(account);
   focusPage();
   byId('retrySession').hidden = true;
   sessionChannel?.postMessage('session-ended');
 });
-if (sessionChannel) sessionChannel.onmessage = expireSession;
+if (sessionChannel) sessionChannel.onmessage = event => {
+  if (sessionCheck) {
+    sessionCheck.abort();
+    sessionCheck = null;
+    byId('retrySession').hidden = true;
+    byId('retrySession').removeAttribute('aria-disabled');
+    byId('connectionStatus').textContent = '';
+  }
+  if (event.data === 'logout-started') {
+    if (user) {
+      signedIn(null);
+      feedback('Saída solicitada em outra aba. Confira a confirmação naquela aba.');
+    }
+    return;
+  }
+  if (logoutAccount) {
+    logoutAccount = null;
+    byId('retryLogout').hidden = true;
+    byId('connectionStatus').textContent = 'A sessão mudou em outra aba. Confira o acesso naquela aba.';
+    session++;
+  }
+  expireSession();
+};
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && user && Date.now() >= validUntil) expireSession();
   else scheduleOrders();

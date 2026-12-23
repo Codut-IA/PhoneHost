@@ -33,10 +33,11 @@
       <div class="wrap">
         <form method="post" class="card" id="authForm">
           <span class="eyebrow">Área do cliente</span>
-          <h1 id="authTitle">Entre na sua conta</h1>
+          <h1 id="authTitle" tabindex="-1">Entre na sua conta</h1>
           <p id="authSummary">Acesse seus scripts, plano e pedidos.</p>
           <p id="connectionStatus" role="status" aria-atomic="true"></p>
           <button type="button" id="retrySession" aria-describedby="connectionStatus" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 6v5h-5M4 18v-5h5M5 8a8 8 0 0 1 15 3M4 13a8 8 0 0 0 15 3"/></svg> Tentar conexão novamente</button>
+          <button type="button" id="retryLogout" aria-describedby="connectionStatus" hidden>Tentar sair novamente</button>
           <label for="username">Usuário</label>
           <div class="input-icon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4.5 21a7.5 6 0 0 1 15 0"/></svg><input id="username" required pattern="[A-Za-z0-9_]{3,32}" maxlength="32" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Seu nome de usuário" aria-describedby="usernameHint"></div>
           <small id="usernameHint" hidden>De 3 a 32 letras sem acento, números ou sublinhado (_).</small>

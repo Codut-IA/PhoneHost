@@ -63,6 +63,15 @@ class ShopTests(unittest.TestCase):
         return dict(amount=self.config["price"], revision=self.config["revision"],
                     accepted=True, terms=termos.VERSION, method="manual")
 
+    def test_logout_isolado(self):
+        self.call("logout", {"account":"test1"}, self.other, 401)
+        self.assertEqual(self.cookie, "")
+        self.call("logout", {"account":"test1"}, self.customer)
+        self.assertEqual(self.cookie, "ph_client=")
+        self.call("state", cookie=self.customer, status=401)
+        self.assertEqual(self.call("state", cookie=self.other)["login"], "test2")
+        self.call("admin/state", cookie=self.manager)
+
     def test_permissions_and_donation(self):
         self.call("admin/state",cookie=self.customer,status=401)
         self.call("admin/save",self.config,self.customer,401)

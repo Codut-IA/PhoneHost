@@ -40,3 +40,13 @@ O indicador `configured` confirma apenas a configuração do Worker. No Termux, 
 O Worker permite a reconexão ao fechar um canal silencioso após duas rodadas de consultas de conta ou oferta que excederem o limite de 20 segundos, com até dois minutos entre os fins das rodadas. Consultas sobrepostas contam juntas. Qualquer outra operação encaminhada ou resposta recebida reinicia a contagem. O Worker aguarda o fim das operações pendentes e não reenvia pedidos. O conector em execução no Termux tenta se reconectar. Se o Android encerrou o processo, reinicie pelo mesmo método usado antes, incluindo o [assistente de pagamentos](phonehost-cliente/PAGAMENTOS.md) quando aplicável.
 
 Para reproduzir os cenários de silêncio, resposta tardia e pagamento concorrente sem acessar o servidor real, execute `node --test test-conexao.mjs`.
+
+### Sair da conta com o servidor indisponível
+
+Ao tocar em **Sair**, o portal oculta o painel, interrompe as consultas de pedidos da aba e avisa as outras abas conectadas pelo BroadcastChannel. O resultado aparece na tela de entrada.
+
+- **Você saiu da conta** indica que o servidor confirmou a saída. O Python remove a sessão correspondente no SQLite.
+- **Você saiu neste navegador** indica que o Worker expirou o cookie do cliente após uma falha do servidor. A resposta mantém o código HTTP de falha. A revogação no SQLite ainda não está confirmada. Entre novamente na mesma conta quando o serviço voltar para invalidar a sessão anterior.
+- **A conta foi ocultada** indica que o navegador não obteve confirmação. Use **Tentar sair novamente** quando houver internet. Em aparelho compartilhado, se não conseguir concluir a saída, apague os dados do site no navegador antes de deixar o aparelho.
+
+O Worker só aplica essa saída local ao POST de cliente em `/api/logout` com cookie de cliente, origem e cabeçalhos válidos no modo conectado por WebSocket. O painel administrativo mantém seu próprio fluxo. Não há fila de tentativas automáticas de saída.

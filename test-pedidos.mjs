@@ -23,6 +23,7 @@ async function start(order = pending) {
     addEventListener(name,fn){events[name]=fn;}};
   const location = {hash:'#pedidos'};
   const context = vm.createContext({document,location,AbortController,
+    history:{replaceState(_state,_title,hash){location.hash=hash;}},
     window:{addEventListener(name,fn){events[name]=fn;}},
     fetch(url,options) {
       return new Promise(resolve => requests.push({url,options,
@@ -134,4 +135,41 @@ test('as ações de criação aparecem após a ativação do plano',async () => 
   assert.equal(p.node('fileActions').hidden,false);
   assert.equal(p.node('homeActions').hidden,false);
   assert.equal(p.node('buy').textContent,'Renovar plano');
+});
+
+test('sair oculta a conta e suspende a consulta de pagamentos antes da resposta',async()=>{
+  const p=await start();
+  const button=p.node('account');
+  const done=button.onclick({preventDefault(){},currentTarget:button});
+  assert.equal(p.node('workspace').hidden,true);
+  assert.equal(p.node('identityBar').hidden,true);
+  assert.equal(p.node('authGo').disabled,true);
+  assert.deepEqual(p.delays(),[30]);
+  assert.equal(p.requests[0].url,'/api/logout');
+  assert.deepEqual(JSON.parse(p.requests[0].options.body),{account:'teste'});
+  p.requests[0].reply(503,{code:'client_logout_local'});
+  await done;
+  assert.match(p.node('connectionStatus').textContent,/servidor não confirmou/);
+  assert.equal(p.node('retryLogout').hidden,true);
+  assert.equal(p.node('authGo').disabled,false);
+  assert.deepEqual(p.delays(),[]);
+  assert.equal(p.requests.length,1);
+});
+
+test('sem confirmação do navegador, a saída só é reenviada por ação explícita',async()=>{
+  const p=await start();
+  const click=id=>p.node(id).onclick({preventDefault(){},currentTarget:p.node(id)});
+  const first=click('account');
+  p.requests[0].reply(503);
+  await first;
+  assert.equal(p.node('retryLogout').hidden,false);
+  assert.match(p.node('connectionStatus').textContent,/pode continuar ativa/);
+  assert.equal(p.requests.length,1);
+  const retry=click('retryLogout');
+  await click('retryLogout');
+  assert.equal(p.requests.length,2);
+  p.requests[1].reply(200);
+  await retry;
+  assert.equal(p.node('connectionStatus').textContent,'Você saiu da conta.');
+  assert.ok(p.requests.every(r=>r.url==='/api/logout'));
 });
