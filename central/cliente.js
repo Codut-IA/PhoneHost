@@ -10,6 +10,8 @@ let pendingSync;
 let orderTimer;
 let orderDelay = 15;
 let sessionCheck;
+let accessMode = 'checking';
+let registrationUncertain = false;
 let editing;
 let testTarget;
 let draft;
@@ -79,12 +81,34 @@ function scheduleOrders() {
   }, orderDelay * 1000);
 }
 
+function showAccess(mode, message) {
+  accessMode = mode;
+  const ready = mode === 'ready';
+  const fields = byId('authFields');
+  fields.disabled = fields.hidden = !ready;
+  byId('authSummary').hidden = !ready;
+  const titles = {
+    ready: registering ? 'Crie sua conta' : 'Entre na sua conta',
+    checking: 'Acesso à conta',
+    unavailable: 'Acesso indisponível',
+    logout: 'Saída da conta'
+  };
+  byId('authTitle').textContent = titles[mode];
+  if (message !== undefined) byId('connectionStatus').textContent = message;
+  if (mode !== 'checking') byId('retrySession').hidden = mode !== 'unavailable';
+  if (!ready) {
+    concealPassword();
+    byId('password').value = '';
+    byId('agree').checked = false;
+  }
+}
+
 function selectPage() {
   scheduleOrders();
   const hash = location.hash.slice(1);
   if (!user) {
     registering = hash === 'cadastro';
-    byId('authTitle').textContent = registering ? 'Crie sua conta' : 'Entre na sua conta';
+    showAccess(accessMode);
     concealPassword();
     byId('authAction').textContent = registering ? 'Criar conta' : 'Entrar';
     byId('authSummary').textContent = registering ? 'Crie seu acesso antes de escolher um plano.' : 'Acesse seus scripts, plano e pedidos.';
@@ -157,6 +181,8 @@ function signedIn(account) {
     byId('editor').close();
   }
   user = account;
+  registrationUncertain = false;
+  if (!user) showAccess('ready','');
   byId('access').hidden = !!user;
   byId('workspace').hidden = byId('account').hidden = !user;
   byId('homeLink').hidden = !!user;
@@ -715,21 +741,21 @@ async function finishLogout() {
   const timeout = setTimeout(() => controller.abort(), 30000);
   byId('authGo').disabled = true;
   retry.hidden = true;
-  status.textContent = 'Encerrando sua sessão…';
+  showAccess('logout','Encerrando sua sessão…');
   byId('authTitle').focus();
   try {
     await api('logout', {account:logoutAccount}, controller.signal);
     if (current !== session) return;
     logoutAccount = null;
-    status.textContent = 'Você saiu da conta.';
+    showAccess('ready','Você saiu da conta.');
   } catch (error) {
     if (current !== session) return;
     if (error.code === 'client_logout_local') {
       logoutAccount = null;
-      status.textContent = 'Você saiu neste navegador. O servidor não confirmou a saída. Quando a conexão voltar, entre na mesma conta para invalidar a sessão anterior.';
+      showAccess('unavailable','Você saiu neste navegador. O servidor não confirmou a saída. Quando a conexão voltar, entre na mesma conta para invalidar a sessão anterior.');
     } else if (error.status === 401) {
       logoutAccount = null;
-      status.textContent = 'Sessão expirada ou conta alterada em outra aba. Confira as outras abas antes de sair.';
+      showAccess('ready','Sessão expirada ou conta alterada em outra aba. Confira as outras abas antes de sair.');
     } else {
       status.textContent = 'A conta foi ocultada, mas a sessão pode continuar ativa. Tente sair de novo com internet ou apague os dados deste site no navegador antes de deixar o aparelho.';
       retry.hidden = false;
@@ -752,17 +778,36 @@ byId('account').onclick = handle(async () => {
 byId('retryLogout').onclick = handle(finishLogout);
 byId('toggle').onclick = () => location.hash = registering ? 'entrar' : 'cadastro';
 byId('authForm').onsubmit = handle(async () => {
-  if (sessionCheck) {
-    sessionCheck.abort();
-    sessionCheck = null;
-    byId('retrySession').removeAttribute('aria-disabled');
-    byId('retrySession').hidden = false;
+  if (user || sessionCheck || accessMode !== 'ready' || logoutAccount) {
+    byId(logoutAccount ? 'retryLogout' : 'retrySession').focus();
+    return;
   }
-  if (!logoutAccount) byId('connectionStatus').textContent = '';
-  const account = await api(registering ? 'register' : 'login', {
-    login:byId('username').value, password:byId('password').value,
-    ...(registering ? {accepted:byId('agree').checked, terms:termsVersion} : {})
-  });
+  const creating = registering;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 30000);
+  byId('connectionStatus').textContent = creating ? 'Criando sua conta…' : 'Entrando…';
+  byId('toggle').disabled = true;
+  let account;
+  try {
+    account = await api(creating ? 'register' : 'login', {
+      login:byId('username').value, password:byId('password').value,
+      ...(creating ? {accepted:byId('agree').checked, terms:termsVersion} : {})
+    }, controller.signal);
+    if (!account?.shop || controller.signal.aborted) throw Error();
+  } catch (error) {
+    byId('connectionStatus').textContent = '';
+    if (error.status && error.status < 500 && error.status !== 408) throw error;
+    // A lost response can mean the account was created. Never replay the POST.
+    registrationUncertain = creating;
+    showAccess('unavailable', creating
+      ? 'Não foi possível confirmar o cadastro. Verifique a conexão e tente entrar antes de criar outra conta.'
+      : 'Não foi possível confirmar a entrada. Verifique a conexão sem reenviar sua senha.');
+    byId('retrySession').focus();
+    return;
+  } finally {
+    clearTimeout(timeout);
+    byId('toggle').disabled = false;
+  }
   logoutAccount = null;
   byId('retryLogout').hidden = true;
   byId('connectionStatus').textContent = '';
@@ -775,9 +820,8 @@ if (sessionChannel) sessionChannel.onmessage = event => {
   if (sessionCheck) {
     sessionCheck.abort();
     sessionCheck = null;
-    byId('retrySession').hidden = true;
     byId('retrySession').removeAttribute('aria-disabled');
-    byId('connectionStatus').textContent = '';
+    showAccess('unavailable','A sessão mudou em outra aba. Verifique a conexão para continuar.');
   }
   if (event.data === 'logout-started') {
     if (user) {
@@ -789,7 +833,7 @@ if (sessionChannel) sessionChannel.onmessage = event => {
   if (logoutAccount) {
     logoutAccount = null;
     byId('retryLogout').hidden = true;
-    byId('connectionStatus').textContent = 'A sessão mudou em outra aba. Confira o acesso naquela aba.';
+    showAccess('ready','A sessão mudou em outra aba. Confira o acesso naquela aba.');
     session++;
   }
   expireSession();
@@ -851,7 +895,7 @@ for (const link of document.querySelectorAll('a[href="#conteudo"]')) {
     event.preventDefault();
     if (user) focusPage();
     else {
-      byId('username').focus({preventScroll:true});
+      byId(accessMode === 'ready' ? 'username' : 'authTitle').focus({preventScroll:true});
       window.scrollTo?.({top:0,behavior:'instant'});
     }
   };
@@ -862,39 +906,45 @@ window.addEventListener('hashchange', () => {
   focusPage();
 });
 async function checkSession(event) {
-  if (user || sessionCheck || byId('authGo').disabled) return;
+  if (user || sessionCheck || logoutAccount || byId('authGo').disabled) return;
   const retry = byId('retrySession');
   const status = byId('connectionStatus');
   const current = session;
   const controller = new AbortController();
   sessionCheck = controller;
   retry.setAttribute('aria-disabled','true');
-  if (event) {
-    byId('authForm').querySelector('.error').textContent = '';
-    status.textContent = 'Consultando sua sessão…';
-  }
+  byId('authForm').querySelector('.error').textContent = '';
+  showAccess('checking','Verificando a conexão com a Vereda…');
   const timeout = setTimeout(() => controller.abort(), 12000);
   try {
     const account = await api('state', {}, controller.signal);
     if (sessionCheck !== controller || current !== session) return;
+    if (controller.signal.aborted || !account?.shop) throw Error();
     signedIn(account);
     status.textContent = '';
     retry.hidden = true;
     if (event) document.querySelector('#workspace section:not([hidden]) h1')?.focus();
   } catch (error) {
     if (sessionCheck !== controller || current !== session) return;
-    if (error.status === 401) {
-      retry.hidden = true;
-      status.textContent = event ? 'Conexão restabelecida. Entre para continuar.' : '';
+    if (error.status === 401 && !controller.signal.aborted) {
+      if (registrationUncertain) {
+        history.replaceState(null,'','#entrar');
+        selectPage();
+      }
+      showAccess('ready', registrationUncertain
+        ? 'Tente entrar com os dados do cadastro anterior. Se necessário, escolha Criar conta.'
+        : event ? 'Conexão restabelecida.' : '');
+      registrationUncertain = false;
       if (event) byId('username').focus();
       api('shop').then(shop => {
         if (current === session) displayOffer(shop);
       }).catch(() => {});
     } else {
-      status.textContent = controller.signal.aborted || error.status === 504
-        ? 'O servidor demorou a responder. Aguarde alguns segundos e tente reconectar sem informar a senha.'
-        : 'Não foi possível consultar sua sessão. Tente conectar novamente.';
-      retry.hidden = false;
+      showAccess('unavailable', controller.signal.aborted || error.status === 504
+        ? 'O servidor demorou a responder. Aguarde alguns segundos e tente novamente.'
+        : error.status === 503
+          ? 'Tente novamente em alguns minutos. Você pode verificar a conexão sem informar sua senha.'
+          : 'Não foi possível consultar sua sessão. Confira a conexão e tente novamente.');
     }
   } finally {
     clearTimeout(timeout);

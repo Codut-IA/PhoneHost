@@ -140,6 +140,10 @@ dialog .actions { margin-top:20px }
 .cliente .access .wrap { width:min(1120px,100% - 2 * var(--gutter)) }
 .cliente #authForm { background:linear-gradient(155deg,#19182af7,#10101ef7); border:1px solid #37334b; box-shadow:0 22px 85px #03030a66,inset 0 1px 0 #ffffff08; width:min(100%,458px); padding:clamp(24px,3.2vw,42px); padding-bottom:24px; border-radius:22px }
 .cliente #authForm h1 { font-size:clamp(28px,3.1vw,35px); margin-block:12px 8px }
+#authFields { min-width:0; padding:0; margin:0; border:0 }
+#authForm #retrySession { min-height:48px; margin:20px 0 6px }
+#retrySession[aria-disabled=true] { cursor:wait; opacity:.8 }
+#authForm:has(#retrySession:not([hidden])) #connectionStatus { color:#e4defa }
 #authSummary { margin:0 0 26px; font-size:15px }
 .cliente #authForm label { font-size:14px; font-weight:550; margin-top:18px }
 #authForm .option { font-weight:400; line-height:1.5 }
@@ -289,7 +293,11 @@ dialog .actions { margin-top:20px }
   #homeLink { font-size:13px; gap:6px }
   .cliente .access { padding-block:35px 120px; min-height:calc(100svh - 65px) }
   .cliente #authForm { margin:auto; padding:24px 21px 16px }
-  #authSummary { font-size:14px; margin-bottom:20px }
+  #authFields { min-width:0; padding:0; margin:0; border:0 }
+#authForm #retrySession { min-height:48px; margin:20px 0 6px }
+#retrySession[aria-disabled=true] { cursor:wait; opacity:.8 }
+#authForm:has(#retrySession:not([hidden])) #connectionStatus { color:#e4defa }
+#authSummary { font-size:14px; margin-bottom:20px }
   .auth-switch,.cliente #toggle { font-size:13px }
   .cliente:has(#workspace:not([hidden])) { padding-bottom:calc(74px + env(safe-area-inset-bottom)) }
   #workspace { padding:22px 0 40px; min-height:calc(100svh - 139px) }
