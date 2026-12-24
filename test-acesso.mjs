@@ -116,3 +116,21 @@ test('senha incorreta mantém a correção disponível e não inicia reconexão'
   assert.match(p.node('.error').textContent,/inválidos/);
   assert.equal(p.requests.length,3);
 });
+
+test('tempo limite ao entrar descarta senha e não tenta autenticar em segundo plano',async()=>{
+  const p=portal();
+  p.requests[0].reply(401);
+  await tick();
+  p.requests[1].reply(200,{price:500});
+  p.node('password').value='senha_simulada';
+  const send=p.submit();
+  const [[timeout,ms]]=p.timers;
+  assert.equal(ms,30000);
+  timeout();
+  await send;
+  assert.equal(p.node('password').value,'');
+  assert.equal(p.node('authFields').disabled,true);
+  assert.equal(p.node('retrySession').hidden,false);
+  assert.deepEqual(p.requests.map(r=>r.url),['/api/state','/api/shop','/api/login']);
+  assert.equal(p.timers.size,0);
+});

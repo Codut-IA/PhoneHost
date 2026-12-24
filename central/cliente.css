@@ -293,11 +293,7 @@ dialog .actions { margin-top:20px }
   #homeLink { font-size:13px; gap:6px }
   .cliente .access { padding-block:35px 120px; min-height:calc(100svh - 65px) }
   .cliente #authForm { margin:auto; padding:24px 21px 16px }
-  #authFields { min-width:0; padding:0; margin:0; border:0 }
-#authForm #retrySession { min-height:48px; margin:20px 0 6px }
-#retrySession[aria-disabled=true] { cursor:wait; opacity:.8 }
-#authForm:has(#retrySession:not([hidden])) #connectionStatus { color:#e4defa }
-#authSummary { font-size:14px; margin-bottom:20px }
+  #authSummary { font-size:14px; margin-bottom:20px }
   .auth-switch,.cliente #toggle { font-size:13px }
   .cliente:has(#workspace:not([hidden])) { padding-bottom:calc(74px + env(safe-area-inset-bottom)) }
   #workspace { padding:22px 0 40px; min-height:calc(100svh - 139px) }
