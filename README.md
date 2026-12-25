@@ -50,3 +50,12 @@ Ao tocar em **Sair**, o portal oculta o painel, interrompe as consultas de pedid
 - **A conta foi ocultada** indica que o navegador não obteve confirmação. Use **Tentar sair novamente** quando houver internet. Em aparelho compartilhado, se não conseguir concluir a saída, apague os dados do site no navegador antes de deixar o aparelho.
 
 O Worker só aplica essa saída local ao POST de cliente em `/api/logout` com cookie de cliente, origem e cabeçalhos válidos no modo conectado por WebSocket. O painel administrativo mantém seu próprio fluxo. Não há fila de tentativas automáticas de saída.
+
+### Atendimento durante interrupções
+
+No painel da Cloudflare, abra Workers & Pages → phonehost → Settings → Variables and Secrets → Add.
+Escolha Text, use o nome `VEREDA_SUPPORT_EMAIL` e informe apenas um e-mail público autorizado para atendimento. Publique a configuração em produção (Deploy). Nunca coloque tokens, senhas ou chaves nesse campo.
+
+Confira `GET /api/contato` no domínio do Worker. A resposta pública contém apenas o campo `email`, com o endereço ou `null` se ausente ou inválido. Use um endereço simples em ASCII, sem nome de exibição. Atualize ou remova a variável quando o canal mudar.
+
+Sobre e Termos consultam esse contato apenas se a consulta da oferta falhar. A rota não usa o aparelho e não autoriza compras. Sem endereço alternativo, o cliente ainda pode consultar novamente e localizar um contrato já baixado. Teste com `node --test test-contato.mjs`.

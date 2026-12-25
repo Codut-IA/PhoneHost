@@ -49,7 +49,16 @@
         <p data-maintenance>Fazemos manutenção diária. Podem ocorrer interrupções breves. Salve seu trabalho e guarde uma cópia dos scripts importantes.</p>
         <p>Os avisos de mudanças e interrupções programadas aparecem no topo do site. Seguimos o horário de Brasília.</p>
       </section>
-      <section id="contato"><h2>Atendimento</h2><p data-supplier>Carregando dados do responsável…</p>
+      <section id="contato"><h2>Atendimento</h2>
+        <div class="contact-tools" data-nosnippet>
+          <p data-supplier id="contactStatus" role="status" aria-atomic="true">Consultando dados do fornecedor…</p>
+          <div class="contact-options">
+            <a id="contactEmail" class="button secondary" hidden>Enviar e-mail</a>
+            <button type="button" class="secondary" id="contactRetry" hidden aria-describedby="contactStatus">Consultar novamente</button>
+          </div>
+          <div id="contactHint" hidden>Se você baixou o contrato, procure em Downloads o arquivo <strong>.txt</strong> cujo nome começa com <strong>vereda-</strong>. Ele pode trazer o e-mail do fornecedor e o número do pedido. Não envie o contrato inteiro, senhas ou dados bancários.</div>
+          <noscript>Ative o JavaScript para consultar o contato ou confira o contrato salvo em Downloads.</noscript>
+        </div>
         <p>Use o <a href="/cliente#suporte">atendimento com protocolo</a> ou o e-mail do fornecedor para tirar dúvidas, reclamar ou exercer seus direitos de privacidade. Para tratar de uma compra, informe o número do pedido. Nunca envie sua senha ou tokens.</p>
         <a href="/cliente#pedidos">Consultar meus pedidos <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a></section>
       <section><h2>Desenvolvimento local</h2><p>Contribua pelo desenvolvimento de mais sistemas e mais tecnologias para o Brasil, Goiás e Goiânia. Você escolhe se quer doar e quanto enviar.</p>

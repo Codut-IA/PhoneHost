@@ -95,7 +95,10 @@ function showAccess(mode, message) {
   };
   byId('authTitle').textContent = titles[mode];
   if (message !== undefined) byId('connectionStatus').textContent = message;
-  if (mode !== 'checking') byId('retrySession').hidden = mode !== 'unavailable';
+  if (mode !== 'checking') {
+    byId('retrySession').hidden = mode !== 'unavailable';
+    byId('accessHelp').hidden = mode !== 'unavailable';
+  }
   if (!ready) {
     concealPassword();
     byId('password').value = '';

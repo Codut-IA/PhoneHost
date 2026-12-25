@@ -2,10 +2,24 @@ import { onRequest } from './functions/api/[[path]].js';
 import { configured, connect, dispatch } from './link.mjs';
 export { VeredaLink } from './link.mjs';
 
+// Optional public contact only. Never use the database, the WebSocket or a secret as fallback.
+function publicContact(request, env) {
+  const headers = {'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex'};
+  if (request.method !== 'GET') {
+    return Response.json({error:'Use GET.'},{status:405,headers:{...headers,Allow:'GET'}});
+  }
+  const value = env.VEREDA_SUPPORT_EMAIL;
+  const valid = typeof value === 'string' && value.length <= 254 && !value.includes('..') &&
+    /^[A-Za-z0-9_+-][A-Za-z0-9._+-]{0,63}@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$/.test(value)
+    && !value.includes('.@');
+  return Response.json({email:valid ? value : null},{headers});
+}
+
 export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
     const headers = {'Cache-Control':'no-store'};
+    if (path === '/api/contato') return publicContact(request,env);
     if (path === '/api/vereda-status') {
       return Response.json({version:1,configured:configured(env)},{headers});
     }

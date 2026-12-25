@@ -95,17 +95,56 @@ function displayOffer(shop) {
   document.querySelectorAll('[data-maintenance]').forEach(node => node.textContent = shop.maintenance);
 }
 
+// Only single, plain mailbox addresses can become links. No URI headers.
+function contactLink(email) {
+  const link = byId('contactEmail');
+  link.hidden = true;
+  link.removeAttribute('href');
+  if (typeof email !== 'string' || email.length > 254 || email.includes('..') || email.includes('.@') ||
+      !/^[A-Za-z0-9_+-][A-Za-z0-9._+-]{0,63}@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$/.test(email)) return false;
+  link.href = 'mailto:' + email;
+  link.hidden = false;
+  return true;
+}
+
+async function backupContact(signal) {
+  try {
+    const response = await fetch('/api/contato', {
+      credentials:'omit',cache:'no-store',redirect:'error',signal
+    });
+    if (response.ok && response.headers.get('content-type')?.includes('application/json')) {
+      return (await response.json())?.email;
+    }
+  } catch {
+    // A local installation or older Worker may not provide this optional route.
+  }
+  return null;
+}
+
 function setupPublicOffer() {
   const retry = byId('offerRetry');
   const link = byId('offerLink');
   const status = byId('offerStatus');
   const period = byId('offerPeriod');
-  let loading = false;
+  const contact = !retry && byId('contactRetry');
+  const details = contact && byId('contactStatus');
+  let active;
+  let backup;
+
+  function clearContact() {
+    contactLink(null);
+    byId('contactHint').hidden = true;
+  }
 
   async function refreshOffer() {
-    if (loading) return;
-    loading = true;
+    if (active) return;
     const controller = new AbortController();
+    active = controller;
+    if (contact) {
+      clearContact();
+      contact.setAttribute('aria-disabled','true');
+      details.textContent = 'Consultando dados do fornecedor…';
+    }
     const timeout = setTimeout(() => controller.abort(), 12000);
     if (retry) {
       retry.setAttribute('aria-disabled', 'true');
@@ -113,6 +152,7 @@ function setupPublicOffer() {
     }
     try {
       const shop = await api('shop', {}, controller.signal);
+      if (active !== controller) return;
       if (controller.signal.aborted || !Number.isSafeInteger(shop?.price) ||
           shop.price < 100 || shop.price > 999999 ||
           typeof shop.manual !== 'boolean' || typeof shop.automatic !== 'boolean' ||
@@ -121,6 +161,13 @@ function setupPublicOffer() {
         throw Error('Oferta inválida.');
       }
       displayOffer(shop);
+      if (contact) {
+        const usable = contactLink(shop.email);
+        if (usable && document.activeElement === contact) byId('contactEmail').focus();
+        contact.hidden = usable;
+        byId('contactHint').hidden = usable;
+        return;
+      }
       if (!retry) return;
       period.hidden = false;
       const available = shop.manual || shop.automatic;
@@ -131,7 +178,24 @@ function setupPublicOffer() {
       }
       retry.hidden = available;
     } catch {
+      if (active !== controller) return;
       displayOffer(null);
+      if (contact) {
+        clearTimeout(timeout);
+        const fallback = new AbortController();
+        backup = fallback;
+        const limit = setTimeout(() => fallback.abort(),4000);
+        byId('contactHint').hidden = false;
+        details.textContent = 'Serviço indisponível. Verificando o contato alternativo…';
+        const email = await backupContact(fallback.signal);
+        clearTimeout(limit);
+        if (active !== controller) return;
+        backup = null;
+        details.textContent = !fallback.signal.aborted && contactLink(email)
+          ? 'Durante a interrupção, escreva para ' + email
+          : 'Não foi possível consultar os dados do fornecedor. Tente novamente em alguns minutos.';
+        contact.hidden = false;
+      }
       if (retry) {
         link.hidden = period.hidden = true;
         document.querySelector('[data-price]').textContent = '7 dias';
@@ -140,11 +204,25 @@ function setupPublicOffer() {
       }
     } finally {
       clearTimeout(timeout);
-      loading = false;
-      retry?.removeAttribute('aria-disabled');
+      if (active === controller) {
+        active = null;
+        (retry || contact)?.removeAttribute('aria-disabled');
+      }
     }
   }
   if (retry) retry.onclick = refreshOffer;
+  if (contact) {
+    contact.onclick = refreshOffer;
+    window.addEventListener('pagehide', () => {
+      active?.abort();
+      backup?.abort();
+      active = backup = null;
+      clearContact();
+      contact.removeAttribute('aria-disabled');
+      contact.hidden = false;
+      details.textContent = 'Consulte novamente os dados do fornecedor.';
+    });
+  }
   refreshOffer();
 }
 

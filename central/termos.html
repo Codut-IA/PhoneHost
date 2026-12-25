@@ -42,7 +42,16 @@
       <article>
         <span class="eyebrow">Versão 1.1 · 16 de dezembro de 2026</span>
         <h1>Termos e privacidade</h1>
-        <h2>Fornecedor e atendimento</h2><p data-supplier>Carregando dados do responsável…</p>
+        <h2>Fornecedor e atendimento</h2>
+        <div class="contact-tools" data-nosnippet>
+          <p data-supplier id="contactStatus" role="status" aria-atomic="true">Consultando dados do fornecedor…</p>
+          <div class="contact-options">
+            <a id="contactEmail" class="button secondary" hidden>Enviar e-mail</a>
+            <button type="button" class="secondary" id="contactRetry" hidden aria-describedby="contactStatus">Consultar novamente</button>
+          </div>
+          <div id="contactHint" hidden>Se você baixou o contrato, procure em Downloads o arquivo <strong>.txt</strong> cujo nome começa com <strong>vereda-</strong>. Ele pode trazer o e-mail do fornecedor e o número do pedido. Não envie o contrato inteiro, senhas ou dados bancários.</div>
+          <noscript>Ative o JavaScript para consultar o contato ou confira o contrato salvo em Downloads.</noscript>
+        </div>
         <p>Os dados acima identificam o fornecedor e o controlador dos dados da conta. Use o e-mail de atendimento ou <a href="/cliente#suporte">Atendimento na área do cliente</a> para dúvidas, reclamações, assuntos de privacidade ou pedidos de suspensão. O portal confirma o recebimento com um protocolo e mostra a resposta na sua conta. A resposta às demandas de consumo será encaminhada em até cinco dias. Os prazos específicos de proteção de dados seguem a LGPD.</p>
         <section id="uso"><h2>Conta e uso do serviço</h2>
         <p>A Vereda oferece edição e armazenamento de arquivos Python para clientes no Brasil. O sistema opera em Goiânia, Goiás. Criar uma conta é gratuito. Para contratar, você precisa ter capacidade civil para a compra ou a representação ou assistência legal cabível.</p>
