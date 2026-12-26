@@ -46,11 +46,11 @@ let buying = location.hash === '#comprar';
 let session = 0;
 const isActive = () => user && user.expires > Date.now() / 1000;
 
-async function clientRequest(action, data = {}) {
+async function clientRequest(action, data = {}, signal) {
   if (!user) throw Error('Entre novamente para continuar.');
   const current = session;
   try {
-    const response = await api(action, {...data, account:user.login});
+    const response = await api(action, {...data, account:user.login}, signal);
     if (session !== current) throw Error('A sessão mudou. Atualize a página.');
     return response;
   } catch (error) {
@@ -72,7 +72,7 @@ function scheduleOrders() {
   if (!pendingPayment()) orderDelay = 15;
   const message = orderDelay > 15
     ? 'Não foi possível atualizar os pedidos. A próxima consulta automática será em ' +
-      orderDelay + ' segundos. Você também pode tocar em Atualizar.'
+      orderDelay + ' segundos. Toque em Atualizar para consultar agora. Se já pagou, não pague novamente.'
     : '';
   if (status && status.textContent !== message) status.textContent = message;
   if (pendingSync || document.hidden || !pendingPayment()) return;
@@ -173,6 +173,7 @@ function signedIn(account) {
   byId('testOutput').textContent = '';
   clearTimeout(sessionTimer);
   supportRequest = null;
+  pendingSync?.abort();
   pendingSync = null;
   orderDelay = 15;
   if (!account && user && byId('editor').open) {
@@ -228,11 +229,16 @@ async function sync(automatic = false) {
   if (!user) return;
   clearTimeout(orderTimer);
   const account = user;
-  const request = clientRequest('state');
+  // Depois de uma alteração, só a leitura mais recente pode atualizar a conta.
+  pendingSync?.abort();
+  const request = new AbortController();
   pendingSync = request;
+  // O canal do Worker espera 20 s. Reserve mais 5 s para a rede do cliente.
+  const timeout = setTimeout(() => request.abort(), 25000);
   try {
-    const data = await request;
+    const data = await clientRequest('state', {}, request.signal);
     if (pendingSync !== request || user !== account) return;
+    if (request.signal.aborted) throw Error('A consulta demorou demais. Atualize para conferir.');
     if (data.login !== account.login) {
       signedIn(null);
       feedback('A conta mudou em outra aba. Entre novamente.');
@@ -254,6 +260,7 @@ async function sync(automatic = false) {
     else if (pendingPayment()) orderDelay = Math.min(120, orderDelay * 2);
     if (!automatic) throw error;
   } finally {
+    clearTimeout(timeout);
     if (pendingSync === request) {
       pendingSync = null;
       scheduleOrders();
@@ -882,6 +889,10 @@ byId('supportForm').onsubmit = handle(async () => {
 byId('supportForm').oninput = () => { supportId = null; };
 byId('reloadSupport').onclick = handle(loadTickets);
 byId('refresh').onclick = handle(async () => {
+  if (pendingSync) {
+    byId('orderStatus').textContent = 'Consultando os pedidos. Aguarde a resposta.';
+    return;
+  }
   if (!pendingPayment()) return sync();
   try { await sync(); } catch (error) {
     // O aviso local já explica a nova tentativa e não desloca a página.

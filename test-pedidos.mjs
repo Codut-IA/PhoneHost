@@ -26,8 +26,11 @@ async function start(order = pending) {
     history:{replaceState(_state,_title,hash){location.hash=hash;}},
     window:{addEventListener(name,fn){events[name]=fn;}},
     fetch(url,options) {
-      return new Promise(resolve => requests.push({url,options,
-        reply:(status,data={})=>resolve(Response.json(data,{status}))}));
+      return new Promise((resolve,reject) => {
+        options.signal?.addEventListener('abort',()=>reject(options.signal.reason),{once:true});
+        requests.push({url,options,
+        reply:(status,data={})=>resolve(Response.json(data,{status}))});
+      });
     },
     setTimeout(fn,ms){timers.set(fn,ms);return fn;},
     clearTimeout(fn){timers.delete(fn);}
@@ -51,7 +54,7 @@ test('dez minutos com 503, sem sobreposição nem repetição de compras', async
     assert.deepEqual(p.delays(),[delay]);
     elapsed += delay;
     p.fire();
-    assert.deepEqual(p.delays(),[]);
+    assert.deepEqual(p.delays(),[25]);
     const request = p.requests.at(-1);
     assert.equal(request.url,'/api/state');
     assert.deepEqual(JSON.parse(request.options.body),{account:'teste'});
@@ -77,7 +80,7 @@ test('aba oculta, recuperação manual e fim da consulta após pagamento', async
   assert.deepEqual(p.delays(),[30]);
   const button = p.node('refresh');
   const click = button.onclick({preventDefault(){},currentTarget:button});
-  assert.deepEqual(p.delays(),[]);
+  assert.deepEqual(p.delays(),[25]);
   p.requests[1].reply(200,account(pending));
   await click;
   assert.equal(p.node('orderStatus').textContent,'');
@@ -172,4 +175,51 @@ test('sem confirmação do navegador, a saída só é reenviada por ação expl�
   await retry;
   assert.equal(p.node('connectionStatus').textContent,'Você saiu da conta.');
   assert.ok(p.requests.every(r=>r.url==='/api/logout'));
+});
+
+test('rede travada e toque durante consulta não duplicam a leitura nem o pagamento',async()=>{
+  const p = await start();
+  p.fire();
+  const button = p.node('refresh');
+  const tap = () => button.onclick({preventDefault(){},currentTarget:button});
+  const click = tap();
+  assert.equal(p.requests.length,1);
+  assert.match(p.node('orderStatus').textContent,/Consultando/);
+  assert.deepEqual(p.delays(),[25]);
+  p.fire();
+  await click;
+  await tick();
+  assert.equal(p.requests[0].options.signal.aborted,true);
+  assert.deepEqual(p.delays(),[30]);
+  assert.match(p.node('orderStatus').textContent,/não pague novamente/i);
+  p.requests[0].reply(200,account({...pending,paid:1}));
+  await tick();
+  assert.equal(p.node('pendingLink').hidden,false);
+  const retry = tap();
+  p.requests[1].reply(200,account({...pending,paid:1}));
+  await retry;
+  assert.deepEqual(p.delays(),[]);
+  assert.equal(p.node('pendingLink').hidden,true);
+  assert.ok(p.requests.every(r=>r.url==='/api/state'));
+});
+
+test('tempo limite em segundo plano aguarda a aba voltar e sair cancela a leitura',async()=>{
+  const p = await start();
+  p.fire();
+  p.document.hidden = true;
+  p.events.visibilitychange();
+  p.fire();
+  await tick();
+  assert.deepEqual(p.delays(),[]);
+  p.document.hidden = false;
+  p.events.visibilitychange();
+  assert.deepEqual(p.delays(),[30]);
+  p.fire();
+  const button = p.node('account');
+  const done = button.onclick({preventDefault(){},currentTarget:button});
+  assert.equal(p.requests[1].options.signal.aborted,true);
+  p.requests[2].reply(200);
+  await done;
+  assert.deepEqual(p.delays(),[]);
+  assert.equal(p.node('workspace').hidden,true);
 });
