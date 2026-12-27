@@ -356,3 +356,6 @@ html:has(.cliente) { scroll-behavior:auto }
 #methodHint:empty { display:none }
 #purchaseForm .actions { flex-wrap:wrap }
 #purchaseForm .actions #place { flex:2 1 150px }
+
+#orderAccessHint { margin:0 }
+#orderAccessHint:not(:empty) { margin-top:16px; padding:12px 14px; border-left:3px solid #bca2ff; background:#242138; color:#f3efff; font-size:15px; line-height:1.5 }

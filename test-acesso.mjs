@@ -8,7 +8,7 @@ const source = ['app','cliente'].map(name =>
   readFileSync(new URL('./central/'+name+'.js',import.meta.url),'utf8')).join('\n');
 const tick = () => new Promise(resolve=>setImmediate(resolve));
 
-function portal(hash='#entrar') {
+function portal(hash='#entrar',search='') {
   const nodes = new Map(), requests = [], timers = new Map();
   function node(id) {
     if (!nodes.has(id)) nodes.set(id,{
@@ -20,10 +20,10 @@ function portal(hash='#entrar') {
     return nodes.get(id);
   }
   const document = {querySelector:node,getElementById:node,querySelectorAll:()=>[],addEventListener(){}};
-  const location = {hash};
+  const location = new URL('https://vereda.test/cliente'+search+hash);
   vm.runInNewContext(source,{
-    document,location,AbortController,
-    history:{replaceState(_a,_b,hash){location.hash=hash;}},
+    document,location,AbortController,URL,
+    history:{replaceState(_a,_b,target){location.href=new URL(target,location).href;}},
     window:{addEventListener(){}},
     setTimeout(fn,ms){timers.set(fn,ms);return fn;},clearTimeout(fn){timers.delete(fn);},
     fetch(url,options){
@@ -133,4 +133,38 @@ test('tempo limite ao entrar descarta senha e não tenta autenticar em segundo p
   assert.equal(p.node('retrySession').hidden,false);
   assert.deepEqual(p.requests.map(r=>r.url),['/api/state','/api/shop','/api/login']);
   assert.equal(p.timers.size,0);
+});
+
+test('retorno do pagamento limpa o endereço sem confiar no resultado nem repetir a compra',async()=>{
+  for (const [hash,query] of [
+    ['#pedidos','?payment_id=123&status=approved&external_reference=vereda-teste'],
+    ['#pedidos?collection_id=123&collection_status=pending',''],
+    ['','?preference_id=teste&status=rejected'],
+    ['#comprar','?payment_id=123&payment_id=456&status=approved'],
+    ['#pedidos','']
+  ]) {
+    const p=portal(hash,query);
+    assert.equal(p.location.href,'https://vereda.test/cliente#pedidos');
+    assert.equal(p.requests[0].options.body,'{}');
+    p.requests[0].reply(503);
+    await tick();
+    assert.match(p.node('orderAccessHint').textContent,/não pague novamente/i);
+    assert.equal(p.node('authFields').disabled,true);
+    const retry=p.retry();
+    p.requests[1].reply(401);
+    await retry;
+    assert.match(p.node('orderAccessHint').textContent,/mesma conta/);
+    assert.equal(p.document.activeElement,p.node('username'));
+    assert.deepEqual(p.requests.map(r=>r.url),['/api/state','/api/state','/api/shop']);
+    assert.ok(p.requests.every(r=>r.options.body==='{}'));
+    p.requests[2].reply(200,{price:500});
+  }
+});
+
+test('campanha sem dados de checkout preserva o acesso normal ao plano',async()=>{
+  const p=portal('#comprar','?utm_source=site');
+  p.requests[0].reply(503);
+  await tick();
+  assert.equal(p.location.href,'https://vereda.test/cliente?utm_source=site#comprar');
+  assert.equal(p.node('orderAccessHint').textContent,'');
 });

@@ -42,6 +42,23 @@ byId('password').onkeyup = event => {
 };
 byId('password').onblur = () => { byId('caps').hidden = true; };
 
+// O retorno serve só para navegar. Apenas a conta consultada na API confirma o pagamento.
+function cleanCheckoutReturn() {
+  if (!location.search && !location.hash.startsWith('#pedidos?')) return;
+  const url = new URL(location.href);
+  const fields = ['payment_id','collection_id','collection_status','external_reference',
+    'payment_type','merchant_order_id','preference_id','merchant_account_id'];
+  if (url.hash !== '#pedidos' && !url.hash.startsWith('#pedidos?') &&
+      !fields.some(name => url.searchParams.has(name))) return;
+  url.search = '';
+  url.hash = 'pedidos';
+  try {
+    history.replaceState(history.state,'',url.href);
+  } catch {
+    // Se o navegador bloquear a troca, mantenha a consulta disponível.
+  }
+}
+cleanCheckoutReturn();
 let buying = location.hash === '#comprar';
 let session = 0;
 const isActive = () => user && user.expires > Date.now() / 1000;
@@ -87,6 +104,13 @@ function showAccess(mode, message) {
   const fields = byId('authFields');
   fields.disabled = fields.hidden = !ready;
   byId('authSummary').hidden = !ready;
+  const hint = byId('orderAccessHint');
+  if (hint) {
+    const text = location.hash !== '#pedidos' ? '' : mode === 'unavailable'
+      ? 'Não foi possível conferir o pedido. Se já pagou, não pague novamente. Guarde o comprovante e consulte Pedidos quando a conexão voltar.'
+      : ready ? 'Entre na mesma conta usada na compra para conferir o pedido. Se já pagou, aguarde a confirmação.' : '';
+    if (hint.textContent !== text) hint.textContent = text;
+  }
   const titles = {
     ready: registering ? 'Crie sua conta' : 'Entre na sua conta',
     checking: 'Acesso à conta',
