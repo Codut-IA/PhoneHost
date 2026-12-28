@@ -53,7 +53,8 @@ function signOut() {
   byId('filters').reset();
   byId('items').replaceChildren();
   for (const id of ['mpStatus','result','page','published','schedule','giftStatus','price','methods',
-                    'accounts','active','orders','pending','reviews','cancellations','tickets']) {
+                    'accounts','active','orders','pending','reviews','cancellations','tickets',
+                    'launchState','salesCount','gross','autoSales','manualSales','weekSales']) {
     byId(id).textContent = '';
   }
   byId('panel').hidden = byId('logout').hidden = true;
@@ -113,6 +114,22 @@ function render(data, saved) {
     : link.last ? 'Última consulta pelo site em ' + when(link.last)
     : 'Aguardando a primeira consulta do site. Toque em Atualizar para conferir.';
   const offer = data.offer;
+  const tasks = [];
+  if (link.state !== 'online') tasks.push('Conecte o servidor ao site.');
+  if (!['supplier','email','document','address'].every(k => offer[k]?.trim())) tasks.push('Complete os dados públicos do fornecedor.');
+  if (data.testMode) tasks.push('Ambiente de teste. Não divulgue o checkout.');
+  if (!offer.manual && !offer.automatic) tasks.push('Nenhuma forma de pagamento liberada no portal.');
+  if (data.settings.automatic && !data.mpReady) tasks.push('Inicie o servidor com as credenciais do Mercado Pago.');
+  byId('launchState').textContent = tasks.join(' ') || 'Configuração básica disponível. Teste cadastro, compra, confirmação e download no site público antes de divulgar.';
+  const sales = data.sales;
+  byId('sales').hidden = !sales;
+  if (sales) {
+    byId('gross').textContent = money(sales.gross) + ' brutos';
+    byId('salesCount').textContent = 'Pedidos pagos · ' + sales.paid + '   /   Contas pagantes · ' + sales.buyers;
+    byId('autoSales').textContent = money(sales.automatic);
+    byId('manualSales').textContent = money(sales.gross - sales.automatic);
+    byId('weekSales').textContent = money(sales.week);
+  }
   for (const [id,value] of Object.entries(data.counts)) byId(id).textContent = value;
   byId('price').textContent = money(offer.price);
   byId('methods').textContent = [offer.manual && 'Pix manual',offer.automatic && 'Mercado Pago']

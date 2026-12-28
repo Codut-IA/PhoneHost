@@ -214,3 +214,34 @@ code { display:block; font-size:15px; padding:12px; background:#090911; color:#d
   .legal { display:block; width:100%; padding:0 }
   h1,h2,h3 { break-after:avoid }
 }
+
+.lab { display:grid; grid-template-columns: 4fr 5fr; align-items:center; gap:clamp(32px,6vw,94px); padding-block:clamp(50px,7vw,98px); border-bottom:1px solid var(--line) }
+.lab h2 { font-size:clamp(32px,3.35vw,48px); line-height:1.1; letter-spacing:-.045em; margin:16px 0 20px }
+.lab-intro p { color:#c9c8de; margin-bottom:20px }
+#labHelp { font-size:15px; color:#b9b6cd }
+.lab-window { min-width:0; border:1px solid #393451; border-radius:18px; overflow:hidden; background:#141320; box-shadow:0 16px 64px #05031160 }
+.lab-bar,.lab-bottom { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding:15px 20px; color:#cbc8e1; font-size:14px }
+.lab-bar { border-bottom:1px solid #302c45 }
+#labExample { width:auto; max-width:100%; min-width:0; padding:0 12px; color:#edeaff; min-height:44px; margin:0; background:#201f31; border:1px solid #474262; border-radius:9px; font-size:16px }
+#labFile { margin:0; display:block; color:#cbbdff; padding:13px 20px; font:600 15px monospace; background:#10101c }
+#labCode { border:0; border-radius:0; background:#0d0d17; color:#ece8ff; font:16px/1.65 monospace; padding:16px 20px; resize:vertical; width:100%; display:block; margin:0; min-height:190px; outline-offset:-3px; tab-size:4; overflow-wrap:anywhere }
+#labMessage:not(:empty) { padding:0 20px 16px; color:#e7dcff; font-size:14px }
+@media(max-width:760px) {
+  .lab { grid-template-columns:minmax(0,1fr); padding:32px 0; gap:18px }
+  .lab-intro p { margin-bottom:12px }
+  .lab-bar,.lab-bottom { padding:12px; gap:8px }
+  #labCode { padding:14px 12px; line-height:1.55 }
+  #labFile { padding:10px 12px }
+  .lab-bottom button { flex:auto }
+}
+#labHelp { margin-bottom:16px }
+@media(min-width:761px) {
+  .lab { grid-template-rows:1fr 1fr; row-gap:0 }
+  .lab-window { grid-column:2; grid-row:1 / 3 }
+  .lab-intro { align-self:end }
+  .lab-note { align-self:start }
+}
+@media(max-width:760px) {
+  .lab { gap:16px }
+  .lab-intro p { margin-bottom:0 }
+}

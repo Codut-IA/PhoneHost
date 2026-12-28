@@ -68,6 +68,18 @@
             <span class="icon-link" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="m9 15 6-6m-4-2 2.5-2.5a4.2 4.2 0 0 1 6 6L17 13m-4 4-2.5 2.5a4.2 4.2 0 0 1-6-6L7 11"/></svg></span>
             <div><strong id="linkTitle">Conexão com o site</strong><small id="linkDetail"></small></div>
           </div>
+          <article class="card launch-check">
+            <h2>Antes de divulgar</h2>
+            <p id="launchState" role="status" aria-atomic="true"></p>
+            <div class="actions"><a href="#fornecedor">Fornecedor</a><a href="#loja">Pagamentos</a><a href="https://phonehost.enzodesouza2904.workers.dev/#plano" target="_blank" rel="noopener noreferrer">Conferir site público ↗</a></div>
+          </article>
+          <article class="card sales" id="sales" hidden>
+            <span class="eyebrow">Pagamentos registrados · últimos 30 dias</span>
+            <h2 id="gross"></h2>
+            <p id="salesCount"></p>
+            <div class="breakdown"><span>Mercado Pago <b id="autoSales"></b></span><span>Pix manual <b id="manualSales"></b></span><span>Últimos 7 dias <b id="weekSales"></b></span></div>
+            <small>Valores brutos, antes de taxas, impostos e estornos. O total de 7 dias já faz parte dos 30 dias. Confira cancelamentos, revisões e extratos antes de calcular o resultado.</small>
+          </article>
           <div class="totals">
             <div><span>Contas</span><strong id="accounts"></strong></div>
             <div><span>Planos ativos</span><strong id="active"></strong></div>

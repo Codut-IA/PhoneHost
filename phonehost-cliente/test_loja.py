@@ -248,6 +248,23 @@ class ShopTests(unittest.TestCase):
         self.assertNotIn("pix",data["shop"])
         self.assertNotIn("counts",data["shop"])
 
+    def test_private_sales_summary(self):
+        now = int(loja.time.time())
+        with closing(app.db()) as c,c:
+            for key,uid,days,amount in [('pix',1,2,635),('mp',1,8,410),('old',2,31,900),('future',2,-1,770)]:
+                paid = now - days*86400
+                c.execute("INSERT INTO orders(id,uid,created,paid,amount) VALUES(?,?,?,?,?)",
+                          (key,uid,paid-1,paid,amount))
+            c.execute("INSERT INTO mp_orders(id) VALUES('mp')")
+            c.execute("INSERT INTO orders(id,uid,created,amount) VALUES('open',2,?,800)",(now,))
+            for payment in ['p1','p2']:
+                c.execute("INSERT INTO payment_review(payment,id,reason,created) VALUES(?,'mp','teste',?)",(payment,now))
+        data = self.call("admin/dashboard",cookie=self.manager)
+        self.assertEqual(data['sales'],dict(paid=2,buyers=1,week=635,gross=1045,automatic=410))
+        for call in [self.call("shop"),self.call("state",cookie=self.customer),
+                     self.call("admin/dashboard",cookie=self.customer,status=401)]:
+            self.assertNotIn('sales',call)
+
     def test_queues_and_expiry(self):
         with closing(app.db()) as c,c:
             c.executemany("INSERT INTO orders(id,uid,created,closed) VALUES(?,1,100,101)",

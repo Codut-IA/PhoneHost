@@ -321,3 +321,50 @@ if (byId('donate')) {
     }
   };
 }
+
+// Editor público. Mantém os exemplos separados em memória e nunca avalia o texto.
+function setupDemo() {
+  const code = byId('labCode');
+  const example = byId('labExample');
+  const download = byId('labDownload');
+  const message = byId('labMessage');
+  const drafts = new Map([
+    ['estudos', '# Minutos por semana\ndias = 5\nminutos = 25\n\ntotal = dias * minutos\nprint(total, "minutos")\n'],
+    ['orcamento', '# Valores em reais\nreceita = 120\ncustos = 45\n\nsaldo = receita - custos\nprint("Saldo", saldo)\n'],
+    ['lista', '# Tarefas para hoje\ntarefas = [\n    "Estudar Python",\n    "Revisar o projeto",\n]\nfor item in tarefas:\n    print(item)\n']
+  ]);
+  let key = 'estudos';
+  function count() {
+    const bytes = new Blob([code.value]).size;
+    byId('labSize').textContent = bytes.toLocaleString('pt-BR') + ' B / 128 KiB';
+    download.disabled = bytes > 131072 || !bytes;
+    message.textContent = bytes > 131072 ? 'Reduza o arquivo para até 128 KiB antes de baixar.' : '';
+  }
+  function show() {
+    if (!drafts.has(example.value)) return;
+    key = example.value;
+    byId('labFile').textContent = key + '.py';
+    code.value = drafts.get(key);
+    count();
+  }
+  example.value = key;
+  code.disabled = example.disabled = false;
+  show();
+  code.oninput = count;
+  example.onchange = () => {
+    drafts.set(key,code.value);
+    show();
+  };
+  download.onclick = () => {
+    count();
+    if (download.disabled) return;
+    const url = URL.createObjectURL(new Blob([code.value], {type:'text/plain;charset=utf-8'}));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = key + '.py';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    message.textContent = 'Download solicitado. Confira ' + link.download + ' nos downloads do navegador.';
+  };
+}
+if (byId('labCode')?.tagName === 'TEXTAREA') setupDemo();

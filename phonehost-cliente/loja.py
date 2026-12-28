@@ -292,7 +292,18 @@ def dashboard(c, seconds):
                (SELECT count(*) FROM support_requests WHERE answered IS NULL) AS tickets,
                (SELECT count(*) FROM payment_review WHERE resolved IS NULL) AS reviews
     """, (int(time.time()),)).fetchone()
-    return dict(settings=config, offer=offer, counts=dict(counts), mpReady=mp.ready(),
+    # Somente a data e o valor originais do pedido pago. A fila de revisão
+    # pode conter vários registros por pedido e não entra como JOIN na soma.
+    now = int(time.time())
+    sales = c.execute("""
+        SELECT count(*) AS paid, coalesce(sum(o.amount),0) AS gross,
+               coalesce(sum(CASE WHEN m.id IS NOT NULL THEN o.amount ELSE 0 END),0) AS automatic,
+               coalesce(sum(CASE WHEN o.paid > ? THEN o.amount ELSE 0 END),0) AS week,
+               count(DISTINCT o.uid) AS buyers
+        FROM orders o LEFT JOIN mp_orders m ON m.id=o.id
+        WHERE o.paid > ? AND o.paid <= ?
+    """, (now - 7*86400, now - 30*86400, now)).fetchone()
+    return dict(settings=config, offer=offer, counts=dict(counts), sales=dict(sales), mpReady=mp.ready(),
                 testMode=mp.TEST, sessionSeconds=seconds)
 
 

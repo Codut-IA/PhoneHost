@@ -84,3 +84,12 @@ a.line:hover { color:var(--purple) }
 .site-status small { margin-top:4px; font-size:14px }
 .site-status .icon-link { display:grid; place-items:center; width:40px; height:40px; border-radius:12px; flex:none; background:#32294c; color:#d6c9ff }
 .site-status.connected .icon-link { color:#86f2c5; background:#153a32 }
+
+#overview .launch-check,#overview .sales { margin:0 0 20px; padding:clamp(18px,3vw,28px) }
+#launchState { margin:8px 0; color:#dfdcf6 }
+.launch-check a { min-height:44px; display:inline-flex; align-items:center; font-weight:600; font-size:14px }
+#gross { margin:10px 0 4px; color:#efecff; font-size:clamp(24px,4vw,36px); letter-spacing:-.035em; font-variant-numeric:tabular-nums }
+.breakdown { display:flex; flex-wrap:wrap; margin:20px 0; gap:12px }
+.breakdown span { display:grid; gap:4px; flex:1 1 136px; font-size:14px; padding:12px; border-radius:12px; background:#201e33; color:#cec7e7 }
+.breakdown b { font-size:19px; color:#faf8ff }
+.sales small { font-size:14px; color:#b9b5cc }
