@@ -218,8 +218,9 @@
       <h2 id="editorTitle">Script</h2>
       <label>Nome do arquivo<input id="filename" maxlength="93" required spellcheck="false" autocapitalize="none" placeholder="main.py"></label>
       <label>Código<textarea aria-describedby="size" id="code" rows="12" autocapitalize="none" spellcheck="false"></textarea></label>
-      <div class="editor-meta"><small id="size"></small><small id="changes"></small></div>
+      <div class="editor-meta"><small id="size"></small><small id="changes" role="status" aria-atomic="true"></small></div>
       <p id="editorHint" hidden>Plano inativo. Você pode baixar uma cópia, mas precisa ativar o plano para salvar no servidor.</p><p class="error" role="alert"></p>
+      <button type="button" id="checkSave" hidden>Conferir cópia no servidor</button>
       <div class="actions"><button class="primary" id="saveFile">Salvar arquivo</button><button type="button" id="downloadDraft">Baixar cópia .py</button><button type="button" data-close>Fechar</button></div>
     </form></dialog>
 </main>

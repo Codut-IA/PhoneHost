@@ -485,12 +485,18 @@ function openEditor(id, name, body, revision) {
   byId('filename').value = name;
   byId('code').value = body;
   editing = {id, revision, name, body:byId('code').value, session, saving:false};
+  if (byId('checkSave')) {
+    byId('checkSave').hidden = true;
+    byId('checkSave').disabled = false;
+  }
   byId('editorForm').querySelector('.error').textContent = '';
   byId('editorTitle').textContent = id ? 'Editar script' : 'Novo script';
   updateSize();
   byId('editor').showModal();
 }
 function clearEditor() {
+  editing?.controller?.abort();
+  if (byId('checkSave')) byId('checkSave').hidden = true;
   editing = null;
   byId('editorForm').reset();
   byId('changes').textContent = '';
@@ -505,7 +511,8 @@ window.addEventListener('beforeunload', event => {
 function updateSize() {
   const bytes = new Blob([byId('code').value]).size;
   byId('size').textContent = formatSize(bytes) + ' de 128 KiB';
-  byId('changes').textContent = bytes>131072 ? 'Limite excedido' : hasChanges() ? 'Alterações não salvas' : '';
+  byId('changes').textContent = bytes>131072 ? 'Limite excedido' :
+    editing?.uncertain ? 'Sem confirmação' : hasChanges() ? 'Alterações não salvas' : '';
   byId('editorHint').hidden = isActive();
   byId('saveFile').hidden = !isActive();
   byId('saveFile').disabled = !isActive() || !!editing?.saving;
@@ -515,30 +522,84 @@ byId('editor').addEventListener('cancel', event => {
   if (editing?.saving || (changed && !confirm('Descartar as alterações deste script?'))) event.preventDefault();
 });
 byId('editor').onclose = () => { if (!byId('editor').open) clearEditor(); };
-byId('editorForm').onsubmit = handle(async () => {
-  if (!user || session !== editing.session) throw Error('A sessão mudou. Copie o código antes de fechar.');
-  if (!isActive()) throw Error('Baixe uma cópia ou ative o plano para salvar.');
+// A resposta pode se perder depois do commit no SQLite. Só o usuário inicia outra escrita.
+async function matchesDraft(editor, name, body, signal) {
+  let id = editor.id;
+  if (id == null) {
+    const account = await clientRequest('state', {}, signal);
+    if (signal.aborted || account.login !== user.login) throw Error();
+    id = account.files.find(file => file.name === name)?.id;
+    if (id == null) return false;
+  }
+  const file = await clientRequest('read', {id}, signal);
+  return file.name === name && file.body === body;
+}
+
+async function submitEditor(event, verify) {
+  event.preventDefault();
+  const current = editing;
+  if (!current || current.saving || !user || current.session !== session) return;
+  const error = byId('editorForm').querySelector('.error');
+  const check = byId('checkSave');
   const filename = byId('filename');
   const code = byId('code');
-  if (new Blob([code.value]).size > 131072) {
-    throw Error('O script ultrapassa 128 KiB. Baixe uma cópia antes de reduzir o código.');
+  const name = filename.value.trim();
+  const body = code.value;
+  error.textContent = '';
+  if (!verify && !isActive()) {
+    error.textContent = 'Baixe uma cópia ou ative o plano para salvar.';
+    return;
   }
-  const savedEditor = editing;
-  editing.saving = filename.readOnly = code.readOnly = true;
+  if (!verify && new Blob([body]).size > 131072) {
+    error.textContent = 'O script ultrapassa 128 KiB. Baixe uma cópia antes de reduzir o código.';
+    return;
+  }
+  const controller = new AbortController();
+  current.controller = controller;
+  current.saving = filename.readOnly = code.readOnly = true;
+  if (check) check.disabled = true;
+  byId('saveFile').disabled = true;
+  byId('changes').textContent = verify ? 'Conferindo…' : 'Salvando…';
+  const timeout = setTimeout(() => controller.abort(), 25000);
   try {
-    await clientRequest('save', {id:editing.id, revision:editing.revision, name:filename.value.trim(), body:code.value});
-  } catch (error) {
-    if (error.status === 401) {
-      throw Error('Sessão expirada. Entre na mesma conta nesta aba para continuar.');
+    const matches = verify
+      ? await matchesDraft(current, name, body, controller.signal)
+      : await clientRequest('save', {id:current.id, revision:current.revision, name, body}, controller.signal);
+    if (editing !== current || current.session !== session) return;
+    if (controller.signal.aborted) throw Error();
+    if ((verify && !matches) || code.value !== body || filename.value.trim() !== name) {
+      error.textContent = 'Não encontramos uma cópia idêntica. Seu rascunho continua aberto. Baixe uma cópia antes de fechar.';
+      return;
     }
-    throw error;
+  } catch (failure) {
+    if (editing !== current || current.session !== session) return;
+    const uncertain = !failure.status || failure.status >= 500 || failure.status === 408;
+    if (uncertain && !verify) current.uncertain = true;
+    if (check && (uncertain || failure.status === 409)) check.hidden = false;
+    if (verify) {
+      error.textContent = 'Não foi possível conferir. Baixe uma cópia e tente a conferência novamente quando a conexão voltar.';
+    } else if (uncertain) {
+      error.textContent = 'O servidor pode ter salvo o arquivo. Baixe uma cópia e confira antes de salvar de novo.';
+    } else {
+      error.textContent = failure.message;
+    }
+    if (check && !check.hidden) error.textContent += ' Se o nome e o código coincidirem, a conferência fechará o editor.';
+    return;
   } finally {
-    savedEditor.saving = false;
-    if (editing === savedEditor) filename.readOnly = code.readOnly = false;
+    clearTimeout(timeout);
+    current.controller = null;
+    current.saving = false;
+    if (editing === current) {
+      filename.readOnly = code.readOnly = false;
+      if (check) check.disabled = false;
+      updateSize();
+    }
   }
   byId('editor').close();
-  await refreshFiles('Arquivo salvo.');
-});
+  await refreshFiles(verify ? 'Cópia idêntica confirmada no servidor.' : 'Arquivo salvo.');
+}
+byId('editorForm').onsubmit = event => submitEditor(event, false);
+if (byId('checkSave')) byId('checkSave').onclick = event => submitEditor(event, true);
 byId('refreshFiles').onclick = handle(() => refreshFiles());
 byId('downloadDraft').onclick = () => {
   if (!editing || !user || editing.session !== session) return;
