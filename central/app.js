@@ -334,12 +334,37 @@ function setupDemo() {
     ['lista', '# Tarefas para hoje\ntarefas = [\n    "Estudar Python",\n    "Revisar o projeto",\n]\nfor item in tarefas:\n    print(item)\n']
   ]);
   let key = 'estudos';
+  const limit = 128 * 1024;
   function count() {
-    const bytes = new Blob([code.value]).size;
-    byId('labSize').textContent = bytes.toLocaleString('pt-BR') + ' B / 128 KiB';
-    download.disabled = bytes > 131072 || !bytes;
-    message.textContent = bytes > 131072 ? 'Reduza o arquivo para até 128 KiB antes de baixar.' : '';
+    const value = code.value;
+    // Se o comprimento já excede o limite, evite alocar outro buffer grande.
+    const bytes = value.length > limit ? null : new Blob([value]).size;
+    byId('labSize').textContent = bytes === null ? 'Acima de 128 KiB' :
+      bytes.toLocaleString('pt-BR') + ' B / 128 KiB';
+    download.disabled = !bytes || bytes > limit;
+    message.textContent = bytes === null || bytes > limit ?
+      'Reduza o arquivo para até 128 KiB antes de baixar.' : '';
   }
+  // O maxlength nativo pode cortar a colagem sem aviso. Valide a edição
+  // inteira em UTF-8 e deixe o navegador aplicar e desfazer colagens válidas.
+  code.onpaste = event => {
+    if (!event.clipboardData) return;
+    const text = event.clipboardData.getData('text/plain');
+    if (!text) return;
+    const value = code.value;
+    const start = code.selectionStart;
+    const end = code.selectionEnd;
+    const kept = value.length - (end - start);
+    if (kept <= limit && text.length <= 2 * (limit - kept)) {
+      const insert = text.replace(/\r\n?/g,'\n');
+      if (kept + insert.length <= limit) {
+        const result = value.slice(0,start) + insert + value.slice(end);
+        if (new Blob([result]).size <= limit) return;
+      }
+    }
+    event.preventDefault();
+    message.textContent = 'Texto não colado. O arquivo passaria de 128 KiB. Cole um trecho menor. O download mantém o conteúdo anterior.';
+  };
   function show() {
     if (!drafts.has(example.value)) return;
     key = example.value;
