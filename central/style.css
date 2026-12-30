@@ -245,3 +245,6 @@ code { display:block; font-size:15px; padding:12px; background:#090911; color:#d
   .lab { gap:16px }
   .lab-intro p { margin-bottom:0 }
 }
+#labPending:not(:empty) { padding:0 20px 14px; font-size:14px; color:#f6ddac; overflow-wrap:anywhere }
+.lab-recovery { display:flex; flex-wrap:wrap; gap:10px; padding-inline:16px }
+.lab-recovery button { flex:1 1 auto; min-height:46px; margin-bottom:14px; font-size:14px; padding-inline:12px }

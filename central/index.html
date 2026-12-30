@@ -60,12 +60,17 @@
           </select>
         </div>
         <label for="labCode" id="labFile">estudos.py</label>
-        <textarea rows="9" id="labCode" autocapitalize="none" spellcheck="false" autocomplete="off" aria-describedby="labHelp labSize labMessage" disabled></textarea>
+        <textarea rows="9" id="labCode" autocapitalize="none" spellcheck="false" autocomplete="off" aria-describedby="labHelp labSize labMessage labPending" disabled></textarea>
         <div class="lab-bottom">
           <span id="labSize"></span>
           <button type="button" id="labDownload" class="primary" disabled>Baixar arquivo .py</button>
         </div>
         <p id="labMessage" role="status" aria-atomic="true"></p>
+        <p id="labPending" role="status" aria-atomic="true" data-nosnippet></p>
+        <div class="lab-recovery">
+          <button type="button" id="labConfirm" hidden>Já guardei a cópia</button>
+          <button type="button" id="labNext" hidden>Ver outro rascunho</button>
+        </div>
         <noscript>Ative o JavaScript para editar o exemplo.</noscript>
       </div>
       <div class="lab-note">

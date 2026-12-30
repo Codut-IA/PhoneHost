@@ -4,14 +4,19 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 
 function demo(){
-  const nodes = {labCode:{tagName:'TEXTAREA'},labExample:{},labDownload:{},labMessage:{},labFile:{},labSize:{}};
+  const nodes = {labCode:{tagName:'TEXTAREA'},labExample:{},labDownload:{},labMessage:{},labFile:{},labSize:{},labPending:{},labConfirm:{},labNext:{}};
   const files = [];
+  const listeners = new Map();
+  const window = {
+    addEventListener(type,fn){listeners.set(type,fn);},
+    removeEventListener(type,fn){if (listeners.get(type)===fn) listeners.delete(type);}
+  };
   const document = {getElementById:k=>nodes[k],querySelectorAll:()=>[],
     createElement:()=>({click(){files.push(this);}})};
   const URL = {createObjectURL:blob=>blob,revokeObjectURL(){}};
   const code=readFileSync(new URLGlobal('./central/app.js',import.meta.url),'utf8');
-  vm.runInNewContext(code,{document,URL,Blob,setTimeout:fn=>fn()});
-  return {...nodes,files};
+  vm.runInNewContext(code,{document,window,URL,Blob,setTimeout:fn=>fn()});
+  return {...nodes,files,listeners};
 }
 const URLGlobal = URL;
 
@@ -86,4 +91,61 @@ test('entrada sem evento de colagem mantém o texto completo e bloqueia download
   labCode.value='ok';
   labCode.oninput();
   assert.equal(labDownload.disabled,false);
+});
+
+test('rascunhos em outros exemplos também protegem a saída até a confirmação individual',()=>{
+  const p=demo();
+  const edit=text=>{p.labCode.value=text;p.labCode.oninput();};
+  assert.equal(p.listeners.has('beforeunload'),false);
+  edit('print(1)');
+  p.labExample.value='lista';
+  p.labExample.onchange();
+  assert.match(p.labPending.textContent,/estudos.py/);
+  assert.equal(p.labNext.hidden,false);
+  edit('print(2)');
+  p.labDownload.onclick();
+  assert.equal(p.labConfirm.hidden,false);
+  assert.ok(p.listeners.has('beforeunload'));
+  p.labConfirm.onclick();
+  const event={preventDefault(){this.prevented=true;}};
+  p.listeners.get('beforeunload')(event);
+  assert.equal(event.prevented,true);
+  assert.doesNotMatch(p.labPending.textContent,/lista.py/);
+  p.labNext.onclick();
+  assert.equal(p.labExample.value,'estudos');
+  assert.equal(p.labCode.value,'print(1)');
+  p.labDownload.onclick();
+  p.labConfirm.onclick();
+  assert.equal(p.listeners.has('beforeunload'),false);
+  assert.equal(p.labPending.textContent,'');
+});
+
+test('uma solicitação antiga não confirma texto novo e desfazer libera a saída',()=>{
+  const p=demo();
+  const initial=p.labCode.value;
+  p.labCode.value='rascunho';
+  p.labCode.oninput();
+  p.labDownload.onclick();
+  p.labCode.value='rascunho novo';
+  p.labCode.oninput();
+  assert.equal(p.labConfirm.hidden,true);
+  p.labConfirm.onclick();
+  assert.equal(p.listeners.has('beforeunload'),true);
+  p.labCode.value=initial;
+  p.labCode.oninput();
+  assert.equal(p.listeners.has('beforeunload'),false);
+});
+
+test('o atalho percorre os três rascunhos sem descartar nenhum',()=>{
+  const p=demo();
+  for (const id of ['estudos','lista','orcamento']) {
+    p.labExample.value=id;
+    p.labExample.onchange();
+    p.labCode.value='print("'+id+'")';
+    p.labCode.oninput();
+  }
+  for (const id of ['estudos','lista','orcamento']) {
+    p.labNext.onclick();
+    assert.equal(p.labCode.value,'print("'+id+'")');
+  }
 });

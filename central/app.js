@@ -335,7 +335,48 @@ function setupDemo() {
   ]);
   let key = 'estudos';
   const limit = 128 * 1024;
+  const pending = new Set();
+  const confirmed = new Map(drafts);
+  const requested = new Map();
+  const warning = byId('labPending');
+  const acknowledge = byId('labConfirm');
+  const next = byId('labNext');
+  function warnOnExit(event) {
+    event.preventDefault();
+    event.returnValue = true;
+  }
+  function updatePending() {
+    if (!warning || !acknowledge || !next) return;
+    const wasPending = pending.size > 0;
+    if (code.value && confirmed.get(key) !== code.value) pending.add(key);
+    else pending.delete(key);
+    if (!wasPending && pending.size) window.addEventListener('beforeunload', warnOnExit);
+    if (wasPending && !pending.size) window.removeEventListener('beforeunload', warnOnExit);
+    const text = pending.size ? 'Guarde antes de sair — ' +
+      [...pending].map(id=>id+'.py').join(', ') + '.' : '';
+    if (warning.textContent !== text) warning.textContent = text;
+    acknowledge.hidden = !pending.has(key) || requested.get(key) !== code.value;
+    next.hidden = ![...pending].some(id=>id!==key);
+  }
+  if (acknowledge) acknowledge.onclick = () => {
+    // O clique em baixar não comprova que o navegador gravou o arquivo.
+    if (requested.get(key) !== code.value || !pending.has(key)) return;
+    confirmed.set(key,code.value);
+    requested.delete(key);
+    message.textContent = 'Você confirmou a cópia de ' + key + '.py.';
+    updatePending();
+    (next.hidden ? download : next).focus?.();
+  };
+  if (next) next.onclick = () => {
+    const ids = [...pending];
+    const id = ids[(ids.indexOf(key)+1) % ids.length];
+    if (!id || id === key) return;
+    example.value = id;
+    example.onchange();
+    code.focus?.();
+  };
   function count() {
+    updatePending();
     const value = code.value;
     // Se o comprimento já excede o limite, evite alocar outro buffer grande.
     const bytes = value.length > limit ? null : new Blob([value]).size;
@@ -375,8 +416,12 @@ function setupDemo() {
   example.value = key;
   code.disabled = example.disabled = false;
   show();
-  code.oninput = count;
+  code.oninput = () => {
+    requested.delete(key);
+    count();
+  };
   example.onchange = () => {
+    updatePending();
     drafts.set(key,code.value);
     show();
   };
@@ -389,6 +434,8 @@ function setupDemo() {
     link.download = key + '.py';
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
+    if (pending.has(key)) requested.set(key,code.value);
+    updatePending();
     message.textContent = 'Download solicitado. Confira ' + link.download + ' nos downloads do navegador.';
   };
 }
