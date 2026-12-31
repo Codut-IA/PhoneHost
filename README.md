@@ -59,3 +59,14 @@ Escolha Text, use o nome `VEREDA_SUPPORT_EMAIL` e informe apenas um e-mail públ
 Confira `GET /api/contato` no domínio do Worker. A resposta pública contém apenas o campo `email`, com o endereço ou `null` se ausente ou inválido. Use um endereço simples em ASCII, sem nome de exibição. Atualize ou remova a variável quando o canal mudar.
 
 Sobre e Termos consultam esse contato apenas se a consulta da oferta falhar. A rota não usa o aparelho e não autoriza compras. Sem endereço alternativo, o cliente ainda pode consultar novamente e localizar um contrato já baixado. Teste com `node --test test-contato.mjs`.
+
+## Conferir a publicação e a conexão separadamente
+
+Na raiz da cópia Git atualizada, execute os comandos abaixo. O primeiro compara os arquivos públicos, inclusive `robots.txt`, e exige o HTTP 403 específico da Vereda em `/admin`. Um painel servido publicamente, redirecionamento ou bloqueio genérico causa falha. A verificação pressupõe a configuração atual com administração local.
+
+```sh
+python phonehost-cliente/diagnostico.py --verificar-publicacao --site https://phonehost.enzodesouza2904.workers.dev
+python phonehost-cliente/diagnostico.py --portal
+```
+
+O segundo verifica o acesso à API sem credenciais. Mesmo com a publicação correta, um HTTP 503 pode indicar desconexão. Nesse caso, no Termux, use `python phonehost-cliente/diagnostico.py --local` para conferir os dois serviços locais antes de reiniciar processos. Um HTTP 401 reconhecido é o resultado esperado para uma consulta sem sessão.

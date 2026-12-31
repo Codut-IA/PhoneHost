@@ -74,7 +74,7 @@ class RecursosDoPortal(HTMLParser):
     def __init__(self):
         super().__init__()
         self.rotas = {"cliente.html": "/cliente", "index.html": "/", "sobre.html": "/sobre",
-                      "admin.html": "/admin", "termos.html": "/termos", "marca.svg": "/marca.svg"}
+                      "robots.txt": "/robots.txt", "termos.html": "/termos", "marca.svg": "/marca.svg"}
 
     def handle_starttag(self, tag, attrs):
         atributos = dict(attrs)
@@ -88,21 +88,39 @@ class RecursosDoPortal(HTMLParser):
             partes = urlsplit(url)
             nome = partes.path.removeprefix("/")
             if not partes.netloc and not partes.scheme and nome in (
-                    "style.css", "app.js", "cliente.css", "cliente.js", "paisagem.js", "admin.js", "admin.css"):
+                    "style.css", "app.js", "cliente.css", "cliente.js", "paisagem.js"):
                 self.rotas[nome] = "/" + url.removeprefix("/")
+
+
+def verificar_bloqueio_admin(cliente, site):
+    # Contrato de worker.mjs para o painel exclusivo do servidor local.
+    aviso = "A administração desta instalação está disponível somente no servidor local.".encode()
+    pedido = Request(site + "/admin", headers={"Accept-Encoding": "identity"})
+    try:
+        with cliente.open(pedido, timeout=8) as resposta:
+            return False, f"HTTP {resposta.status} · esperado bloqueio do painel local"
+    except HTTPError as erro:
+        with erro:
+            if (erro.code == 403 and erro.headers.get_content_type() == "text/plain"
+                    and erro.read(len(aviso) + 1) == aviso):
+                return True, "HTTP 403 · painel restrito ao servidor local"
+            return False, f"HTTP {erro.code} · bloqueio da Vereda não confirmado"
+    except (OSError, HTTPException, ValueError) as erro:
+        return False, f"falha na consulta ({type(erro).__name__})"
 
 
 def verificar_publicacao(site):
     pasta = Path(__file__).resolve().parent.parent / "central"
     recursos = RecursosDoPortal()
     try:
-        for pagina in ("index.html", "cliente.html", "sobre.html", "termos.html", "admin.html"):
+        for pagina in ("index.html", "cliente.html", "sobre.html", "termos.html"):
             recursos.feed((pasta / pagina).read_text(encoding="utf-8"))
-        if not {"cliente.js", "cliente.css", "app.js", "style.css", "admin.js", "admin.css", "paisagem.js"} <= recursos.rotas.keys():
+        if not {"cliente.js", "cliente.css", "app.js", "style.css", "paisagem.js"} <= recursos.rotas.keys():
             print("Confira se a cópia local do portal está completa.")
             return 1
         cliente = build_opener(SemRedirecionamento())
-        iguais = True
+        iguais, detalhe = verificar_bloqueio_admin(cliente, site)
+        print(f"/admin: {detalhe}")
         for arquivo, rota in recursos.rotas.items():
             esperado = (pasta / arquivo).read_bytes()
             pedido = Request(site + rota, headers={"Accept-Encoding": "identity"})
@@ -119,6 +137,8 @@ def verificar_publicacao(site):
                 igual = False
             print(f"{arquivo}: {detalhe}")
             iguais = iguais and igual
+        if iguais:
+            print("Publicação conferida. Para verificar a conexão da API, use --portal.")
         return 0 if iguais else 1
     except (OSError, UnicodeError) as erro:
         print(f"Falha ao ler a cópia local em central/ ({type(erro).__name__}).")
