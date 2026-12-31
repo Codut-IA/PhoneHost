@@ -131,6 +131,35 @@ function setupPublicOffer() {
   let active;
   let backup;
 
+  const lifetime = 5 * 60 * 1000;
+  let expiryTimer;
+  let expiresAt = 0;
+
+  function expired() {
+    const now = Date.now();
+    return expiresAt && (now >= expiresAt || now < expiresAt - lifetime);
+  }
+
+  function clearPrice() {
+    clearTimeout(expiryTimer);
+    expiresAt = 0;
+    link.hidden = period.hidden = true;
+    document.querySelector('[data-price]').textContent = '7 dias';
+  }
+
+  function invalidateOffer() {
+    if (!active && !expiresAt) return;
+    const focused = document.activeElement === link;
+    const pending = active;
+    active = null;
+    pending?.abort();
+    clearPrice();
+    retry.hidden = false;
+    retry.removeAttribute('aria-disabled');
+    status.textContent = 'Consulte novamente para conferir o preço e a disponibilidade.';
+    if (focused && !document.hidden) retry.focus({preventScroll:true});
+  }
+
   function clearContact() {
     contactLink(null);
     byId('contactHint').hidden = true;
@@ -138,6 +167,7 @@ function setupPublicOffer() {
 
   async function refreshOffer() {
     if (active) return;
+    const started = Date.now();
     const controller = new AbortController();
     active = controller;
     if (contact) {
@@ -147,13 +177,16 @@ function setupPublicOffer() {
     }
     const timeout = setTimeout(() => controller.abort(), 12000);
     if (retry) {
+      clearPrice();
       retry.setAttribute('aria-disabled', 'true');
       status.textContent = 'Consultando preço e disponibilidade…';
     }
     try {
       const shop = await api('shop', {}, controller.signal);
       if (active !== controller) return;
-      if (controller.signal.aborted || !Number.isSafeInteger(shop?.price) ||
+      const elapsed = Date.now() - started;
+      if (controller.signal.aborted || (retry && (elapsed < 0 || elapsed >= 12000)) ||
+          !Number.isSafeInteger(shop?.price) ||
           shop.price < 100 || shop.price > 999999 ||
           typeof shop.manual !== 'boolean' || typeof shop.automatic !== 'boolean' ||
           ((shop.manual || shop.automatic) && !['supplier','document','address','email'].every(
@@ -169,6 +202,8 @@ function setupPublicOffer() {
         return;
       }
       if (!retry) return;
+      expiresAt = Date.now() + lifetime;
+      expiryTimer = setTimeout(invalidateOffer, lifetime);
       period.hidden = false;
       const available = shop.manual || shop.automatic;
       link.hidden = !available;
@@ -197,8 +232,7 @@ function setupPublicOffer() {
         contact.hidden = false;
       }
       if (retry) {
-        link.hidden = period.hidden = true;
-        document.querySelector('[data-price]').textContent = '7 dias';
+        clearPrice();
         status.textContent = 'Não foi possível consultar o preço. Confira sua conexão e tente novamente.';
         retry.hidden = false;
       }
@@ -210,7 +244,21 @@ function setupPublicOffer() {
       }
     }
   }
-  if (retry) retry.onclick = refreshOffer;
+  if (retry) {
+    retry.onclick = refreshOffer;
+    link.onclick = event => {
+      if (expiresAt && !expired()) return;
+      event.preventDefault();
+      if (expiresAt) invalidateOffer();
+    };
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && expired()) invalidateOffer();
+    });
+    window.addEventListener('pagehide', invalidateOffer);
+    window.addEventListener('pageshow', event => {
+      if (event.persisted) invalidateOffer();
+    });
+  }
   if (contact) {
     contact.onclick = refreshOffer;
     window.addEventListener('pagehide', () => {
