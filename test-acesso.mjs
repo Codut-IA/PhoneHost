@@ -148,6 +148,7 @@ test('retorno do pagamento limpa o endereço sem confiar no resultado nem repeti
     assert.equal(p.requests[0].options.body,'{}');
     p.requests[0].reply(503);
     await tick();
+    assert.equal(p.node("accessDemo").hidden,true);
     assert.match(p.node('orderAccessHint').textContent,/não pague novamente/i);
     assert.equal(p.node('authFields').disabled,true);
     const retry=p.retry();
@@ -167,4 +168,33 @@ test('campanha sem dados de checkout preserva o acesso normal ao plano',async()=
   await tick();
   assert.equal(p.location.href,'https://vereda.test/cliente?utm_source=site#comprar');
   assert.equal(p.node('orderAccessHint').textContent,'');
+});
+
+test('editor gratuito só aparece após 503 na consulta de acesso e some ao tentar de novo',async()=>{
+  for (const hash of ['', '#entrar', '#cadastro', '#comprar']) {
+    const p=portal(hash);
+    assert.equal(p.node('accessDemo').hidden,true);
+    p.requests[0].reply(503);
+    await tick();
+    assert.equal(p.node('accessDemo').hidden,false);
+    assert.equal(p.node('authFields').disabled,true);
+    assert.equal(p.requests.length,1);
+    const retry=p.retry();
+    assert.equal(p.node('accessDemo').hidden,true);
+    p.requests[1].reply(401);
+    await retry;
+    assert.equal(p.node('accessDemo').hidden,true);
+    assert.equal(p.document.activeElement,p.node('username'));
+  }
+});
+
+test('editor não interfere em pedidos, suporte ou outras falhas de acesso',async()=>{
+  for (const [hash,status] of [['#pedidos',503],['#suporte',503],['#entrar',504],['#entrar',403]]) {
+    const p=portal(hash);
+    p.requests[0].reply(status);
+    await tick();
+    assert.equal(p.node('accessDemo').hidden,true);
+    assert.equal(p.node('accessHelp').hidden,false);
+    assert.equal(p.requests.length,1);
+  }
 });

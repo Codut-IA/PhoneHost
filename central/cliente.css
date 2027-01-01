@@ -359,3 +359,8 @@ html:has(.cliente) { scroll-behavior:auto }
 
 #orderAccessHint { margin:0 }
 #orderAccessHint:not(:empty) { margin-top:16px; padding:12px 14px; border-left:3px solid #bca2ff; background:#242138; color:#f3efff; font-size:15px; line-height:1.5 }
+
+#accessDemo { margin-top:12px; padding-top:12px; border-top:1px solid #37334b }
+#accessDemo a { display:flex; align-items:center; justify-content:center; gap:8px; min-height:48px; padding:10px 12px; border:1px solid #655692; background:#26213e; color:#eeeaff; font-size:15px; font-weight:600; line-height:1.4; text-align:center; border-radius:12px }
+#accessDemo a:hover { background:#332953 }
+#accessDemoHint { margin:10px 0 0; color:#c5c3da; font-size:14px; line-height:1.5 }

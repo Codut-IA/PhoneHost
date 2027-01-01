@@ -11,6 +11,7 @@ let orderTimer;
 let orderDelay = 15;
 let sessionCheck;
 let accessMode = 'checking';
+let shopUnavailable = false;
 let registrationUncertain = false;
 let editing;
 let testTarget;
@@ -98,7 +99,12 @@ function scheduleOrders() {
   }, orderDelay * 1000);
 }
 
-function showAccess(mode, message) {
+function showAccess(mode, message, status) {
+  // Uma troca de seção reapresenta o estado atual sem nova consulta.
+  if (message !== undefined) shopUnavailable = mode === 'unavailable' && status === 503;
+  const demo = byId('accessDemo');
+  if (demo) demo.hidden = !shopUnavailable || registrationUncertain ||
+    !['', '#entrar', '#cadastro', '#comprar'].includes(location.hash);
   accessMode = mode;
   const ready = mode === 'ready';
   const fields = byId('authFields');
@@ -1043,7 +1049,8 @@ async function checkSession(event) {
         ? 'O servidor demorou a responder. Aguarde alguns segundos e tente novamente.'
         : error.status === 503
           ? 'Tente novamente em alguns minutos. Você pode verificar a conexão sem informar sua senha.'
-          : 'Não foi possível consultar sua sessão. Confira a conexão e tente novamente.');
+          : 'Não foi possível consultar sua sessão. Confira a conexão e tente novamente.',
+        controller.signal.aborted ? undefined : error.status);
     }
   } finally {
     clearTimeout(timeout);
