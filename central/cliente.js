@@ -23,7 +23,8 @@ let orderFilter = 'all';
 const perPage = 20;
 let expiryTimer;
 const newest = (a,b) => b.updated-a.updated || b.id-a.id;
-const hasChanges = () => editing && (editing.name !== byId('filename').value || editing.body !== byId('code').value);
+const hasChanges = () => editing && (editing.name !== byId('filename').value || editing.body !== byId('code').value ||
+  (editing.id == null && editing.body.length > 0));
 
 function concealPassword() {
   byId('password').type = 'password';
@@ -103,7 +104,7 @@ function showAccess(mode, message, status) {
   // Uma troca de seção reapresenta o estado atual sem nova consulta.
   if (message !== undefined) shopUnavailable = mode === 'unavailable' && status === 503;
   const demo = byId('accessDemo');
-  if (demo) demo.hidden = !shopUnavailable || registrationUncertain ||
+  if (demo) demo.hidden = !!draft || !shopUnavailable || registrationUncertain ||
     !['', '#entrar', '#cadastro', '#comprar'].includes(location.hash);
   accessMode = mode;
   const ready = mode === 'ready';
@@ -177,7 +178,7 @@ function selectPage() {
 function expireSession() {
   if (!user) return;
   signedIn(null);
-  feedback(draft ? 'Sessão encerrada. Entre na mesma conta nesta aba para recuperar seu rascunho.' : 'Sessão encerrada. Entre novamente para continuar.');
+  if (!draft || !byId('draftHint')) feedback(draft ? 'Entre na mesma conta para recuperar seu rascunho.' : 'Sessão encerrada. Entre novamente para continuar.');
 }
 
 function setExpiry(seconds) {
@@ -209,7 +210,7 @@ function signedIn(account) {
   if (!account && user && byId('editor').open) {
     const name = byId('filename').value;
     const body = byId('code').value;
-    if (editing && (name !== editing.name || body !== editing.body || !editing.id && body)) {
+    if (hasChanges()) {
       draft = {owner:user.login, original:editing, name, body};
     }
     byId('editor').close();
@@ -252,6 +253,11 @@ function signedIn(account) {
     offer = null;
     clearEditor();
   }
+  const hint = byId('draftHint');
+  if (hint) hint.textContent = draft
+    ? 'Seu rascunho está só nesta aba. Entre na mesma conta para recuperá-lo. Recarregar a página, sair dela ou entrar em outra conta apaga a cópia.'
+    : '';
+  updateExitWarning();
   selectPage();
 }
 
@@ -504,17 +510,27 @@ function clearEditor() {
   editing?.controller?.abort();
   if (byId('checkSave')) byId('checkSave').hidden = true;
   editing = null;
+  updateExitWarning();
   byId('editorForm').reset();
   byId('changes').textContent = '';
   byId('code').readOnly = byId('filename').readOnly = false;
   byId('size').textContent = '';
 }
-window.addEventListener('beforeunload', event => {
-  if (!byId('editor').open || !hasChanges()) return;
+function warnAboutDraft(event) {
+  if (!draft && !(byId('editor').open && hasChanges())) return;
   event.preventDefault();
   event.returnValue = true;
-});
+}
+let exitWarning = false;
+function updateExitWarning() {
+  const needed = Boolean(draft || hasChanges());
+  if (needed === exitWarning) return;
+  exitWarning = needed;
+  if (needed) window.addEventListener('beforeunload', warnAboutDraft);
+  else window.removeEventListener('beforeunload', warnAboutDraft);
+}
 function updateSize() {
+  updateExitWarning();
   const bytes = new Blob([byId('code').value]).size;
   byId('size').textContent = formatSize(bytes) + ' de 128 KiB';
   byId('changes').textContent = bytes>131072 ? 'Limite excedido' :

@@ -12,15 +12,19 @@ function editor(id=7) {
   function node(key) {
     if (!nodes.has(key)) nodes.set(key,{
       value:'',textContent:'',setAttribute(){},removeAttribute(){},addEventListener(){},
-      showModal(){this.open=true;},close(){this.open=false;},reset(){},focus(){},
+      showModal(){this.open=true;},close(){this.open=false;},reset(){},focus(){},replaceChildren(){},scrollIntoView(){},
       getClientRects:()=>[1],querySelector:s=>node(s.startsWith('button')?'saveFile':s)
     });
     return nodes.get(key);
   }
   node('editorForm').tagName='FORM';
+  const listeners=new Set();
   const context=vm.createContext({
     document:{getElementById:node,querySelector:node,querySelectorAll:()=>[],addEventListener(){}},
-    window:{addEventListener(){}},location:{hash:'#arquivos'},Blob,AbortController,messages,
+    window:{
+      addEventListener(type,fn){if(type==='beforeunload') listeners.add(fn);},
+      removeEventListener(type,fn){if(type==='beforeunload') listeners.delete(fn);}
+    },location:{hash:'#arquivos'},Blob,AbortController,messages,
     setTimeout(fn,ms){timers.set(fn,ms);return fn;},clearTimeout(fn){timers.delete(fn);},
     fetch(url,{body,signal}) {
       return new Promise((resolve,reject)=>{
@@ -39,7 +43,12 @@ function editor(id=7) {
   requests.shift().reply(401);
   node('code').value='print(42)';
   const submit=()=>node('editorForm').onsubmit({preventDefault(){},currentTarget:node('editorForm')});
-  return {requests,node,submit,messages,timers,context,
+  return {requests,node,submit,messages,timers,context,listeners,
+    warns(){
+      let blocked=false;
+      for(const fn of listeners) fn({preventDefault(){blocked=true;}});
+      return blocked;
+    },
     check:()=>node('checkSave').onclick({preventDefault(){},currentTarget:node('checkSave')}),
     timeout(){const fn=[...timers].find(([,ms])=>ms===25000)?.[0];assert.ok(fn);fn();}};
 }
@@ -119,4 +128,39 @@ test('saída durante a gravação cancela a espera e não fecha o editor de outr
   assert.equal(p.node('editor').open,true);
   assert.equal(p.node('checkSave').hidden,true);
   assert.equal(p.messages.length,0);
+});
+
+test('expiração protege o rascunho mesmo depois de fechar o diálogo e repetir a consulta',async()=>{
+  const p=editor();
+  await tick();
+  p.node('code').oninput();
+  assert.equal(p.warns(),true);
+  vm.runInContext("expireSession(); showAccess('unavailable','Falha',503)",p.context);
+  p.node('editor').onclose();
+  assert.equal(p.node('editor').open,false);
+  assert.equal(p.warns(),true);
+  assert.match(p.node('draftHint').textContent,/mesma conta/);
+  assert.doesNotMatch(p.node('draftHint').textContent,/ana|main\.py|print/);
+  assert.equal(p.node('accessDemo').hidden,true);
+  assert.equal(p.requests.length,0);
+});
+
+test('sem alteração não há aviso nem retenção do script após expirar',async()=>{
+  const p=editor();
+  await tick();
+  p.node('code').value='';
+  p.node('code').oninput();
+  vm.runInContext('expireSession()',p.context);
+  assert.equal(p.warns(),false);
+  assert.equal(p.listeners.size,0);
+  assert.equal(p.node('draftHint').textContent,'');
+});
+
+test('importação ainda não salva fica protegida mesmo sem editar o arquivo',async()=>{
+  const p=editor();
+  await tick();
+  vm.runInContext("byId('editor').close(); clearEditor(); openEditor(null,'novo.py','print(1)',null)",p.context);
+  assert.equal(p.warns(),true);
+  vm.runInContext("byId('editor').close(); clearEditor()",p.context);
+  assert.equal(p.listeners.size,0);
 });
